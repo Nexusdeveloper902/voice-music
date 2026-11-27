@@ -24,6 +24,10 @@ max_buffer_ms = 60000
 worker = "/usr/local/bin/voicemusic-asr"
 command = "~/src/whisper.cpp/build-hip/bin/whisper-cli"
 model_path = "~/src/whisper.cpp/models/ggml-small.bin"
+# Leave empty to use the per-utterance CLI adapter. Set to a warm
+# whisper-server /inference endpoint to use the persistent server adapter.
+server_url = ""
+server_model_path = "~/src/whisper.cpp/models/ggml-large-v3-turbo.bin"
 models_dir = "~/.local/share/voice-music/models"
 warm_model = "small-q5_1"
 fallback_model = "small-q5_1"

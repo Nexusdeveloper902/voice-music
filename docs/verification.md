@@ -138,6 +138,10 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 | Soloist WS `add_to_queue` works | [V] | Live add; `queue` shows the track |
 | Voice “move playback here” activates Soloist | [V] | flite → ASR “Move play back here” → parser → `TransferHere` → active |
 | Soloist idle RSS ~53 MB, CPU ~0.2% | [V] | `ps` after login |
+| Warm whisper-server keeps Large-v3-turbo loaded and transcribes over HTTP | [V] | `whisper-server` on 127.0.0.1:8080; live requests |
+| “Play the album El regreso” selects Andrés Calamaro’s saved album, not “El Regresso” by Brother Bruno | [V] | Saved-library preference in the resolver; live playback |
+| Warm Large command latency observed | [V] | ~1.3 s total for the album command; ~2.3 s for The Rumbling |
+| Warm Large server resource use | [V] | ~374 MB RSS, ~2.9 GB total VRAM; above the Small-model idle target |
 | Soloist follows the PipeWire default sink automatically when it changes | [U] | Must test; likely needs a stream move/restart |
 | Spotifast is a real Rust/egui Spotify client, v0.17.2, MIT, 100–250 MB, local playback via librespot or Soloist, `playerctl --player=spotifast` | [V] | `github.com/crmne/spotifast`, `spotifast.rocks` |
 | Spotifast is a GUI app, not a headless daemon | [V] | Project docs |

@@ -271,27 +271,56 @@ impl SpotifyCatalog {
                 &[
                     ("q", text),
                     ("type", "track".to_owned()),
-                    ("limit", "5".to_owned()),
+                    ("limit", "10".to_owned()),
                     ("market", self.market.clone()),
                 ],
             )
             .await?;
-        parse_track(value.pointer("/tracks/items/0"))
+        best_by_score(
+            parse_tracks(&value),
+            |track| track_score(query, track),
+            0.55,
+        )
+        .ok_or(CatalogError::NoResults)
     }
 
     pub async fn search_album(&self, text: &str) -> Result<AlbumCandidate, CatalogError> {
+        // Prefer an album the user already saved. This disambiguates cases like
+        // "El regreso" when Spotify also has an exact "El Regresso" by another
+        // artist.
+        if let Ok(value) = self.get("/me/albums", &[("limit", "50".to_owned())]).await {
+            let saved = value
+                .get("items")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|item| parse_album(item.get("album")).ok())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(album) = best_by_score(saved, |album| name_score(text, &album.name), 0.80) {
+                return Ok(album);
+            }
+        }
+
         let value = self
             .get(
                 "/search",
                 &[
                     ("q", text.to_owned()),
                     ("type", "album".to_owned()),
-                    ("limit", "5".to_owned()),
+                    ("limit", "10".to_owned()),
                     ("market", self.market.clone()),
                 ],
             )
             .await?;
-        parse_album(value.pointer("/albums/items/0"))
+        best_by_score(
+            parse_albums(&value),
+            |album| name_score(text, &album.name),
+            0.55,
+        )
+        .ok_or(CatalogError::NoResults)
     }
 
     pub async fn search_artist(&self, text: &str) -> Result<ArtistCandidate, CatalogError> {
@@ -301,12 +330,17 @@ impl SpotifyCatalog {
                 &[
                     ("q", text.to_owned()),
                     ("type", "artist".to_owned()),
-                    ("limit", "5".to_owned()),
+                    ("limit", "10".to_owned()),
                     ("market", self.market.clone()),
                 ],
             )
             .await?;
-        parse_artist(value.pointer("/artists/items/0"))
+        best_by_score(
+            parse_artists(&value),
+            |artist| name_score(text, &artist.name),
+            0.55,
+        )
+        .ok_or(CatalogError::NoResults)
     }
 
     pub async fn search_playlist(
@@ -360,17 +394,120 @@ impl SpotifyCatalog {
                 &[
                     ("q", text.to_owned()),
                     ("type", "playlist".to_owned()),
-                    ("limit", "5".to_owned()),
+                    ("limit", "10".to_owned()),
                     ("market", self.market.clone()),
                 ],
             )
             .await?;
-        parse_playlist(value.pointer("/playlists/items/0"))
+        best_by_score(
+            parse_playlists(&value),
+            |playlist| name_score(text, &playlist.name),
+            0.50,
+        )
+        .ok_or(CatalogError::NoResults)
     }
 
     pub async fn play_artist_context(&self, uri: &str) -> Result<(), CatalogError> {
         self.play_context(uri).await
     }
+}
+
+fn best_by_score<T>(items: Vec<T>, score: impl Fn(&T) -> f64, threshold: f64) -> Option<T> {
+    let mut best: Option<(f64, T)> = None;
+    for item in items {
+        let value = score(&item);
+        if value < threshold {
+            continue;
+        }
+        if best.as_ref().is_none_or(|(current, _)| value > *current) {
+            best = Some((value, item));
+        }
+    }
+    best.map(|(_, item)| item)
+}
+
+fn name_score(query: &str, name: &str) -> f64 {
+    let query = normalize(query);
+    let name = normalize(name);
+    if query.is_empty() || name.is_empty() {
+        return 0.0;
+    }
+    if query == name {
+        1.0
+    } else if name.starts_with(&query) || query.starts_with(&name) {
+        0.92
+    } else if name.contains(&query) || query.contains(&name) {
+        0.82
+    } else {
+        strsim::normalized_levenshtein(&query, &name)
+    }
+}
+
+fn track_score(query: &TrackQuery, track: &TrackCandidate) -> f64 {
+    let title = name_score(&query.title, &track.name);
+    match &query.artist {
+        Some(artist) if !artist.trim().is_empty() => {
+            let artist_score = track
+                .artists
+                .iter()
+                .map(|candidate| name_score(artist, candidate))
+                .fold(0.0_f64, f64::max);
+            0.7 * title + 0.3 * artist_score
+        }
+        _ => title,
+    }
+}
+
+fn parse_tracks(value: &Value) -> Vec<TrackCandidate> {
+    value
+        .pointer("/tracks/items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| parse_track(Some(item)).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_albums(value: &Value) -> Vec<AlbumCandidate> {
+    value
+        .pointer("/albums/items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| parse_album(Some(item)).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_artists(value: &Value) -> Vec<ArtistCandidate> {
+    value
+        .pointer("/artists/items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| parse_artist(Some(item)).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_playlists(value: &Value) -> Vec<PlaylistCandidate> {
+    value
+        .pointer("/playlists/items")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| parse_playlist(Some(item)).ok())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn parse_track(value: Option<&Value>) -> Result<TrackCandidate, CatalogError> {
@@ -512,6 +649,10 @@ mod tests {
         assert_eq!(normalize("My Playlist!"), "my playlist");
         assert!(playlist_score("musica", "musica") > playlist_score("musica", "music"));
         assert!(playlist_score("music", "music") > playlist_score("music", "musica"));
+        assert!(
+            name_score("el regresso", "el regreso")
+                > name_score("el regresso", "el regreso del condor")
+        );
     }
 
     #[test]

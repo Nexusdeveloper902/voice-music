@@ -1,6 +1,8 @@
 use std::{path::Path, sync::Mutex, time::Duration};
 
 use async_trait::async_trait;
+use reqwest::multipart::{Form, Part};
+use serde_json::Value;
 use thiserror::Error;
 use tokio::{fs, process::Command};
 use tracing::debug;
@@ -218,6 +220,95 @@ fn wav_bytes(samples: &[i16], sample_rate: u32) -> Result<Vec<u8>, String> {
         out.extend_from_slice(&sample.to_le_bytes());
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone)]
+pub struct WhisperServerAsr {
+    url: String,
+    language: String,
+    timeout: Duration,
+}
+
+impl WhisperServerAsr {
+    pub fn from_config(config: &AsrConfig) -> Self {
+        Self {
+            url: config.server_url.clone(),
+            language: if config.language.is_empty() {
+                "en".to_owned()
+            } else {
+                config.language.clone()
+            },
+            timeout: Duration::from_millis(config.timeout_ms.max(1_000)),
+        }
+    }
+
+    pub fn new(url: impl Into<String>, language: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            language: language.into(),
+            timeout: Duration::from_secs(60),
+        }
+    }
+}
+
+#[async_trait]
+impl AsrEngine for WhisperServerAsr {
+    async fn transcribe(&self, pcm: &[i16], sample_rate: u32) -> Result<Transcript, AsrError> {
+        if pcm.is_empty() {
+            return Err(AsrError::Empty);
+        }
+        if self.url.is_empty() {
+            return Err(AsrError::Unavailable(
+                "asr.server_url is not configured".to_owned(),
+            ));
+        }
+        let wav = wav_bytes(pcm, sample_rate)
+            .map_err(|err| AsrError::Io(format!("WAV encode: {err}")))?;
+        let part = Part::bytes(wav)
+            .file_name("utterance.wav")
+            .mime_str("audio/wav")
+            .map_err(|err| AsrError::Process(err.to_string()))?;
+        let form = Form::new()
+            .part("file", part)
+            .text("response_format", "json")
+            .text("temperature", "0.0")
+            .text("language", self.language.clone());
+
+        let response = reqwest::Client::new()
+            .post(&self.url)
+            .multipart(form)
+            .timeout(self.timeout)
+            .send()
+            .await
+            .map_err(|err| {
+                if err.is_timeout() {
+                    AsrError::Timeout
+                } else {
+                    AsrError::Process(err.to_string())
+                }
+            })?;
+        let status = response.status();
+        let body = response
+            .text()
+            .await
+            .map_err(|err| AsrError::Process(err.to_string()))?;
+        if !status.is_success() {
+            return Err(AsrError::Process(format!("{status}: {body}")));
+        }
+        let value: Value = serde_json::from_str(&body)
+            .map_err(|err| AsrError::Io(format!("invalid server JSON: {err}")))?;
+        let text = value
+            .get("text")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .ok_or(AsrError::Empty)?;
+        debug!(chars = text.len(), "warm ASR transcript ready");
+        Ok(Transcript {
+            text: text.to_owned(),
+            language: self.language.clone(),
+        })
+    }
 }
 
 #[derive(Debug, Default)]

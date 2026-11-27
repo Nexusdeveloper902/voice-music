@@ -582,6 +582,8 @@ max_buffer_ms = 60000
 
 [asr]
 worker = "/usr/local/bin/voicemusic-asr"
+server_url = "http://127.0.0.1:8080/inference"   # warm whisper-server; empty = per-utterance CLI
+server_model_path = "~/.local/share/voice-music/models/ggml-large-v3-turbo.bin"
 models_dir = "~/.local/share/voice-music/models"
 warm_model = "small-q5_1"
 fallback_model = "small-q5_1"
@@ -667,7 +669,7 @@ Secrets are not in this file:
 
 ### 8.7 ASR worker protocol
 
-The daemon and worker communicate over a Unix socket with length-prefixed JSON control messages and raw PCM payloads.
+The target worker protocol is a Unix socket with length-prefixed JSON control messages and raw PCM payloads. The current implementation also supports an interim warm `whisper-server` over loopback HTTP (`asr.server_url`), which keeps Large-v3-turbo loaded and avoids per-utterance model loads. The Unix-socket worker remains the tighter-control target; the server path is an explicit deployment option, not a hidden fallback.
 
 ```text
 → {"cmd":"load","model":"small-q5_1","backend":"hip"}
@@ -1809,7 +1811,8 @@ Still open / by phase:
 | Soloist vs librespot | Capability and resource bake-off | Phase 0 |
 | Soloist URI/context playback | WS reference/test | Phase 0 |
 | Web API search access in 2026 | New app rules unverified | Phase 0 |
-| ASR worker implementation | Rust `whisper-rs` vs C++ worker | Phase 0 |
+| ASR worker implementation | Rust `whisper-rs` vs C++ Unix-socket worker; warm `whisper-server` is the current interim path | Phase 0 |
+| Warm Large resource budget | Large server exceeds the 300 MB Small idle target; evaluate q5_0/quantization or on-demand Large | Phase 0/2 |
 | Multi-tap window | 350 ms is an estimate; tune single/double/triple detection on the real button | Phase 1 |
 | Semantic router model/backend | MiniLM/E5-small ONNX vs a tiny char n-gram baseline; measure | Phase 2 |
 | Semantic router thresholds/memory | Calibrate confidence/margin; choose resident-if-fits vs on-demand | Phase 2 |

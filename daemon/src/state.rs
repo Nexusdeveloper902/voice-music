@@ -6,7 +6,7 @@ use std::sync::{
 use anyhow::Result;
 
 use crate::{
-    asr::{AsrEngine, WhisperCliAsr},
+    asr::{AsrEngine, WhisperCliAsr, WhisperServerAsr},
     auth::ReplayCache,
     catalog::SpotifyCatalog,
     config::{Config, expand_home},
@@ -27,7 +27,11 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: Config, psk: Vec<u8>) -> Result<Arc<Self>> {
-        let asr = Arc::new(WhisperCliAsr::from_config(&config.asr));
+        let asr: Arc<dyn AsrEngine> = if config.asr.server_url.is_empty() {
+            Arc::new(WhisperCliAsr::from_config(&config.asr))
+        } else {
+            Arc::new(WhisperServerAsr::from_config(&config.asr))
+        };
         Self::new_with_asr(config, psk, asr)
     }
 

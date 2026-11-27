@@ -18,7 +18,8 @@ Working in `daemon/`:
 - 48 unit tests and 3 integration tests passing.
 - Live Soloist verification: logged in/active, play/pause, next/previous, playlist-context playback, queue add, and voice “move playback here” → `activate`. Idle RSS ~53 MB, CPU ~0.2%.
 - Live Web API verification: PKCE auth, refresh-token rotation, track/artist/playlist search, personal playlists, and voice playback of “The Rumbling by SiM”, “some music by Soda Stereo”, “add The Rumbling to the queue”, and “play my playlist Rock”.
-- ASR note: synthetic `flite` shows Small mishearing Spanish names (“El regreso” → “Aldamel regressor”) while Large-v3-turbo gets “El Regresso”; real user recordings are needed, and a warm persistent worker is still TODO.
+- Warm ASR: `whisper-server` keeps Large-v3-turbo loaded at `127.0.0.1:8080`; “play the album El regreso” now resolves to Andrés Calamaro’s saved album via a saved-library preference, in ~1.3 s end-to-end.
+- Resource note: the warm Large server uses ~374 MB RSS and ~2.9 GB total VRAM on this machine, above the Small-model idle target. Small per-utterance CLI remains the fallback; quantization or Large-on-demand is the next resource decision.
 
 Verified locally:
 
