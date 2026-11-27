@@ -27,7 +27,7 @@ In `firmware/`:
 - WebSocket client to the daemon with the challenge/auth HMAC-SHA256 handshake; the daemon enforces replay protection and session limits.
 - Hold BOOT ≥350 ms to stream 20 ms PCM frames; release to send `utterance.end`. Single/double/triple BOOT taps send `play_pause_or_last`/`next`/`previous`.
 - OLED status text and feedback text, with the Adafruit 5×7 font vendored under its BSD license.
-- Verified on the board: NVS Wi-Fi join (`PEREZ`, WPA3-SAE, RSSI -46, IP `192.168.40.221`) and the full challenge/HMAC handshake (`authenticated; session=...`); the daemon shows the TCP session from the board. The NS4168 amp enable (GPIO17) is held low and the boot chime is disabled; speaker output will be enabled only for TTS. Build is clean against ESP-IDF v5.5.6 with `espressif/esp_websocket_client` 1.8.0; app image 0xef250 bytes.
+- Verified on the board: NVS Wi-Fi join (`PEREZ`, WPA3-SAE, RSSI -46, IP `192.168.40.221`) and the full challenge/HMAC handshake (`authenticated; session=...`); the daemon shows the TCP session from the board. The NS4168 amp enable (GPIO17) is held low and the boot chime is disabled; speaker output will be enabled only for TTS. Build is clean against ESP-IDF v5.5.6 with `espressif/esp_websocket_client` 1.8.0; app image 0xedb90 bytes.
 
 Verified locally:
 
