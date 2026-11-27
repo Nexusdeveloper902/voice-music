@@ -12,6 +12,7 @@
 #include "nvs_flash.h"
 #include "oled.h"
 #include "voice_session.h"
+#include "wakeword.h"
 #include "wifi.h"
 #include "ws_client.h"
 
@@ -59,6 +60,10 @@ void app_main(void) {
         // Boot chime is intentionally disabled while the terminal is being
         // brought up; the amp stays muted until TTS is implemented.
         audio_start_mic_task();
+        err = wakeword_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "wakeword start failed: %s", esp_err_to_name(err));
+        }
     }
 
     oled_show_status("WIFI", "Connecting");

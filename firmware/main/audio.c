@@ -11,6 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
+#include "wakeword.h"
 
 static const char *TAG = "audio";
 
@@ -256,8 +257,12 @@ static void mic_task(void *arg) {
             }
         }
 
+        // Feed the wake-word frontend even while idle. It drops frames when
+        // disabled during an active utterance.
+        wakeword_feed(frame16, (size_t)samples);
+
         // Simple energy VAD. It is intentionally conservative; the wake-word
-        // path will use the same state to close an utterance after silence.
+        // path uses the same state to close an utterance after silence.
         if (!s_vad_speech) {
             if (frame_rms >= VAD_ON_RMS) {
                 if (++s_vad_speech_frames >= VAD_ON_FRAMES) {

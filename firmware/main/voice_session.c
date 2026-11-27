@@ -10,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "oled.h"
+#include "wakeword.h"
 #include "ws_client.h"
 
 static const char *TAG = "voice";
@@ -25,6 +26,10 @@ static int64_t s_press_us;
 static int64_t s_release_us;
 
 static volatile bool s_utterance_active;
+static volatile bool s_wake_pending;
+static volatile bool s_vad_end_pending;
+static volatile bool s_wake_speech_seen;
+static bool s_wake_mode;
 static bool s_session_open;
 static uint32_t s_utterance_id;
 static uint32_t s_sequence;
@@ -73,7 +78,7 @@ static void feedback_cb(const char *state, const char *text) {
     ui_set(title, body);
 }
 
-static void start_utterance(void) {
+static void start_utterance(const char *reason) {
     if (!ws_client_ready()) {
         ui_set("offline", "Daemon not ready");
         return;
@@ -89,7 +94,11 @@ static void start_utterance(void) {
     s_utterance_start_us = esp_timer_get_time();
     s_tap_count = 0;
 
-    if (ws_client_send_session_start("ptt") != ESP_OK ||
+    s_wake_mode = strcmp(reason, "wake") == 0;
+    s_wake_speech_seen = audio_vad_speech();
+    s_vad_end_pending = false;
+    wakeword_set_enabled(false);
+    if (ws_client_send_session_start(reason) != ESP_OK ||
         ws_client_send_utterance_start(s_utterance_id, audio_preroll_ms(), 0) !=
             ESP_OK) {
         ESP_LOGE(TAG, "failed to start utterance");
@@ -115,6 +124,10 @@ static void end_utterance(const char *reason) {
         ESP_LOGW(TAG, "failed to send utterance.end");
     }
     s_hold_started = false;
+    s_wake_mode = false;
+    s_wake_speech_seen = false;
+    s_vad_end_pending = false;
+    wakeword_set_enabled(true);
     ESP_LOGI(TAG, "utterance %lu ended: %s (%lu samples)",
              (unsigned long)s_utterance_id, reason,
              (unsigned long)s_sample_offset);
@@ -137,6 +150,13 @@ static void audio_frame_cb(const int16_t *samples, size_t count,
 
 static void vad_cb(bool speech) {
     ESP_LOGI(TAG, "VAD %s", speech ? "speech" : "silence");
+    if (!speech) {
+        if (s_wake_mode && s_utterance_active && s_wake_speech_seen) {
+            s_vad_end_pending = true;
+        }
+    } else {
+        s_wake_speech_seen = true;
+    }
 }
 
 static void button_cb(int id, bool pressed) {
@@ -178,15 +198,32 @@ static void voice_task(void *arg) {
     while (true) {
         const int64_t now = esp_timer_get_time();
 
+        if (s_wake_pending && !s_utterance_active && !s_boot_down &&
+            ws_client_ready()) {
+            s_wake_pending = false;
+            start_utterance("wake");
+        }
+
         if (s_boot_down && !s_hold_started && !s_utterance_active &&
             now - s_press_us >= HOLD_TO_TALK_US) {
             s_hold_started = true;
-            start_utterance();
+            start_utterance("ptt");
         }
 
-        if (s_utterance_active &&
-            (!s_boot_down || now - s_utterance_start_us > MAX_UTTERANCE_US)) {
-            end_utterance(s_boot_down ? "max_duration" : "button_release");
+        if (s_vad_end_pending && s_utterance_active) {
+            s_vad_end_pending = false;
+            end_utterance("vad_silence");
+        }
+
+        if (s_utterance_active) {
+            if (s_boot_down && now - s_utterance_start_us > MAX_UTTERANCE_US) {
+                end_utterance("max_duration");
+            } else if (!s_boot_down && !s_wake_mode) {
+                end_utterance("button_release");
+            } else if (s_wake_mode &&
+                       now - s_utterance_start_us > MAX_UTTERANCE_US) {
+                end_utterance("wake_timeout");
+            }
         }
 
         if (s_release_pending) {
@@ -210,6 +247,8 @@ static void voice_task(void *arg) {
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
+
+void voice_session_notify_wake(void) { s_wake_pending = true; }
 
 esp_err_t voice_session_start(void) {
     buttons_set_callback(button_cb);

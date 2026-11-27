@@ -1,4 +1,28 @@
 dependencies:
+  espressif/esp-nn:
+    component_hash: 55d167047662a4dc5cc67981581d5e5a98bdca5be80253921dbc526130ff5317
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.5.0
+  espressif/esp-tflite-micro:
+    component_hash: 6509fe52baded3968ac4d636c9c932fdfda2f86cf3d2f4f7919cf650ad3b8adc
+    dependencies:
+    - name: espressif/esp-nn
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=1.4.2'
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.4.3
   espressif/esp_websocket_client:
     component_hash: dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672
     dependencies:
@@ -14,8 +38,9 @@ dependencies:
       type: idf
     version: 5.5.6
 direct_dependencies:
+- espressif/esp-tflite-micro
 - espressif/esp_websocket_client
 - idf
-manifest_hash: f45dd3a1349627f3ca24ddc405ced666ad17aae0f54f92b0254150f7c4bc733f
+manifest_hash: 53f91f1d89dc1566aca6c06aab504a48ea7e179a0042d01afa042bbf8be1c37c
 target: esp32s3
 version: 2.0.0
