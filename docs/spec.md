@@ -628,6 +628,8 @@ unmute_default_percent = 30    # used only if the previous volume is unknown
 
 [spotify]
 soloist_ws = "ws://127.0.0.1:9091"
+client_id = ""                 # Spotify Developer app client ID; not a secret
+redirect_uri = "http://127.0.0.1:8888/callback"
 market = "US"
 explicit = false
 
@@ -1174,6 +1176,7 @@ If Soloist fails a critical capability, the fallback is:
 
 - **Phone transfer (manual):** Soloist advertises as a Connect device; the phone's Spotify app can select it. No code required.
 - **Phone transfer (voice, in MVP):** “move playback here” → Soloist WS `activate` first; if that fails, Web API `GET /me/player/devices` → find the Soloist device by name/ID → `PUT /me/player` with `device_ids:[id], play:true`. Requires user OAuth for the fallback. Confirm the active device and playback state; if the device is not found or the transfer fails, say so and do not claim success.
+- **Soloist discovery workaround:** Soloist has no CLI option to choose its mDNS interface. On a host with Docker/ZeroTier bridges it can advertise a `172.x` address that phones cannot reach. `scripts/run-soloist.sh` uses a small `getifaddrs` LD_PRELOAD shim to expose only the LAN interface plus loopback. This is a local deployment workaround, not part of the application protocol.
 - **Personal playlists:** Web API `GET /me/playlists`; play the playlist context URI via Soloist WS `play` with `uri`; fallback to Web API `PUT /me/player/play` with `context_uri`.
 - **MVP scope:** personal playlists + voice phone transfer. Like/dislike, liked songs, podcasts, and clear queue are later. Clear queue is likely unsupported; verify before promising it.
 

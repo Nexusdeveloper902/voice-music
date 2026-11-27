@@ -40,6 +40,8 @@ Legend:
 | `ggml-small.bin` and `ggml-large-v3-turbo.bin` are downloaded | [V] | `~/src/whisper.cpp/models/` |
 | Spotify Soloist 1.4.0.23 x86_64 is installed at `~/apps/soloist/soloist` | [V] | `soloist --version` |
 | Soloist WS runs on `127.0.0.1:9091`; API key stored with `setup-api-key` | [V] | `soloist ctl status`; no key in `ps` |
+| Soloist mDNS advertises `192.168.40.30`, not a Docker bridge address | [V] | `avahi-browse -rt _spotify-connect._tcp` with `scripts/run-soloist.sh` |
+| Soloist has no CLI option to select the mDNS interface | [V] | Official CLI docs; upstream issue; local `getifaddrs` shim used |
 | Live daemon handshake/ping/session end work against the running daemon | [V] | Python WS client with the provisioned PSK |
 | `media next` returns `spotify_not_logged_in` until Soloist is logged in | [V] | Live daemon test; no false playback claim |
 | Synthetic speech “disable your voice” runs through live ASR → parser → `config.set` | [V] | `flite` WAV sent with `tools/ws_send_wav.py`; response `tts_enabled:false` |
@@ -48,7 +50,7 @@ Legend:
 | Bring-up firmware builds and flashes to `/dev/ttyACM0` | [V] | `idf.py build`; app 0x43cd0 bytes; 16 MB flash detected |
 | Bring-up initializes SSD1306, buttons, I2S mic/speaker, 8 MB PSRAM | [V] | Serial log: `SSD1306 initialized`, `buttons initialized`, `I2S mic and speaker initialized`, PSRAM test OK |
 | Mic produces live samples with ~1.5–2.5k AC RMS in the quiet room | [V] | Repeated `mic dc=... ac_rms=...` logs; speech check pending |
-| Boot beep is audible and OLED pattern is visible | [U] | Code executed; needs user confirmation |
+| Boot beep is audible and OLED pattern is visible | [V] | User confirmed the VM mark and beep on 2026-11-27 |
 | Existing AI assets: `llama.cpp` build, 27B ternary Bonsai GGUF, OpenWhispr Whisper base (142 MB) and Gemma-4-E2B GGUF | [V] | `~/llama.cpp/build/bin`, `~/models/bonsai2.5-27b`, `~/.cache/openwhispr` |
 | Project directory `~/Documents/voice-music` exists and was empty before this work | [V] | `ls -la` |
 

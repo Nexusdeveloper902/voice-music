@@ -15,6 +15,7 @@ Use **Spotify Soloist** as the primary playback backend, wrapped behind a `Playe
 - Official client; predictable maintenance; lossless-capable.
 - Builds expire every 90 days (exit code 10); an update check and a clear error path are required.
 - Soloist's WebSocket API has no auth/TLS; it must bind to `127.0.0.1`.
+- Soloist's mDNS discovery has no interface selector; Docker/ZeroTier bridges can make it advertise an unreachable address. A local `getifaddrs` shim is used to expose only the LAN interface.
 - An API key is required; the account creating it must have Premium.
 - The official WS reference documents `play` with a playable URI/context and `activate`; Phase 0 must still verify them, along with queue behavior, state events, default-sink following, and idle/session resource use. The Web API `PUT /me/player/play` with the Soloist device ID remains the playback fallback.
 

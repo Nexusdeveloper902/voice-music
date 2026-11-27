@@ -21,7 +21,7 @@ Verified locally:
 
 - `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT. Large-v3-turbo took ~3.33 s plus ~2.2 s load on the same clip; this supports keeping Small warm, not a corpus result.
 - `ggml-large-v3-turbo.bin` downloaded for the corpus benchmark.
-- Spotify Soloist 1.4.0.23 installed and running its WS on `127.0.0.1:9091` (port 9090 is Cockpit). Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs Spotify Connect login.
+- Spotify Soloist 1.4.0.23 installed and running its WS on `127.0.0.1:9091` (port 9090 is Cockpit). Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs Spotify Connect login. `scripts/run-soloist.sh` filters `getifaddrs` so Soloist advertises the LAN address instead of a Docker bridge.
 
 Board bring-up is also flashed: ESP-IDF v5.5.6, SSD1306 OLED, NS4168 speaker path, I2S microphone, BOOT/Vol+/Vol− inputs, 8 MB PSRAM. The first audio pass uses the stock 32-bit I2S slot format and reports ~1.5–2.5k AC RMS in a quiet room. The boot beep and OLED pattern are implemented; visual/audible confirmation is still a user check.
 

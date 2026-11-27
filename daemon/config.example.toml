@@ -74,6 +74,8 @@ unmute_default_percent = 30
 
 [spotify]
 soloist_ws = "ws://127.0.0.1:9091"
+client_id = ""
+redirect_uri = "http://127.0.0.1:8888/callback"
 market = "US"
 explicit = false
 
