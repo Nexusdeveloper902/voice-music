@@ -19,7 +19,7 @@ static const char *TAG = "voice";
 #define TAP_GAP_US 500000
 #define MAX_UTTERANCE_US 25000000
 #define WAKE_MAX_US 8000000
-#define WAKE_COMMAND_GRACE_US 2000000
+#define WAKE_COMMAND_GRACE_US 3000000
 
 static volatile bool s_boot_down;
 static volatile bool s_release_pending;
