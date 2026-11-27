@@ -19,7 +19,7 @@ Working in `daemon/`:
 - Live Soloist verification: logged in/active, play/pause, next/previous, playlist-context playback, queue add, and voice “move playback here” → `activate`. Idle RSS ~53 MB, CPU ~0.2%.
 - Live Web API verification: PKCE auth, refresh-token rotation, track/artist/playlist search, personal playlists, and voice playback of “The Rumbling by SiM”, “some music by Soda Stereo”, “add The Rumbling to the queue”, and “play my playlist Rock”.
 - Warm ASR: `whisper-server` keeps the pre-quantized **Large-v3-turbo q5_0** loaded at `127.0.0.1:8080`; “play the album El regreso” resolves to Andrés Calamaro’s saved album in ~0.9 s end-to-end.
-- Resource note: q5_0 is 548 MB on disk, ~386 MB RSS, and ~2.0 GB total VRAM used; f16 was 1.6 GB / ~374 MB / ~2.9 GB. This is still above the 300 MB Small idle target, but the quantization saves roughly 0.9 GB VRAM with the same transcripts in our tests.
+- Resource note: q5_0 is 548 MB on disk, ~386–411 MB RSS, and ~2.0 GB total VRAM used; f16 was 1.6 GB / ~374 MB / ~2.9 GB. It transcribed the 11 s JFK clip in 0.35 s. This is still above the 300 MB Small idle target, but the quantization saves roughly 0.9 GB VRAM with the same transcripts in our tests.
 
 Verified locally:
 
