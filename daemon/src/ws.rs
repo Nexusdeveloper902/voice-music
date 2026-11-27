@@ -539,15 +539,9 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
                 // track matches, treat the text as an artist context.
                 match state.catalog.search_artist(&query.title).await {
                     Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
-                        Ok(()) => Ok(match state.player.state().await {
-                            Ok(playback) => playback_feedback(&playback),
-                            Err(_) => Feedback {
-                                state: "sent".to_owned(),
-                                text: Some(artist.name),
-                                code: None,
-                                retryable: None,
-                            },
-                        }),
+                        Ok(()) => {
+                            Ok(confirm_playback(state, artist.name.clone()).await)
+                        }
                         Err(err) => Ok(catalog_feedback(&err)),
                     },
                     Err(err) => Ok(catalog_feedback(&err)),
@@ -601,16 +595,7 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
         Command::PlayArtist { query } => match state.catalog.search_artist(&query).await {
             Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
                 Ok(()) => {
-                    let feedback = match state.player.state().await {
-                        Ok(playback) => playback_feedback(&playback),
-                        Err(_) => Feedback {
-                            state: "sent".to_owned(),
-                            text: Some(artist.name),
-                            code: None,
-                            retryable: None,
-                        },
-                    };
-                    Ok(feedback)
+                    Ok(confirm_playback(state, artist.name.clone()).await)
                 }
                 Err(err) => Ok(catalog_feedback(&err)),
             },
@@ -713,6 +698,33 @@ fn asr_feedback(error: &AsrError) -> Feedback {
         AsrError::Timeout => Feedback::error("asr_timeout", "ASR timed out", true),
         AsrError::Empty => Feedback::error("asr_empty", "Didn't catch that", true),
         AsrError::Io(message) => Feedback::error("asr_io", message.clone(), true),
+    }
+}
+
+async fn confirm_playback(state: &Arc<AppState>, fallback_text: String) -> Feedback {
+    for attempt in 0..4 {
+        if let Ok(playback) = state.player.state().await {
+            if playback.item.is_some() {
+                return playback_feedback(&playback);
+            }
+            if attempt == 3 {
+                return Feedback {
+                    state: playback.status.as_str().to_owned(),
+                    text: Some(fallback_text),
+                    code: None,
+                    retryable: None,
+                };
+            }
+        }
+        if attempt < 3 {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+    }
+    Feedback {
+        state: "sent".to_owned(),
+        text: Some(fallback_text),
+        code: None,
+        retryable: None,
     }
 }
 
