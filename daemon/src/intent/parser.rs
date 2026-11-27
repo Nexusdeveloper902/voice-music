@@ -98,6 +98,28 @@ impl Parser {
                 0.90,
             );
         }
+        if let Some(caps) = p.some_entity.captures(text) {
+            let title = caps[1].trim().to_owned();
+            if title.eq_ignore_ascii_case("music") {
+                return result(
+                    Command::Clarify {
+                        question: "What would you like to play?".to_owned(),
+                        options: Vec::new(),
+                    },
+                    0.45,
+                );
+            }
+            return result(
+                Command::PlayTrack {
+                    query: TrackQuery {
+                        title,
+                        artist: None,
+                        album: None,
+                    },
+                },
+                0.55,
+            );
+        }
         if let Some(caps) = p.play_song.captures(text) {
             return result(
                 Command::PlayTrack {
@@ -372,6 +394,7 @@ struct Patterns {
     play_song_by: Regex,
     play_song: Regex,
     play_some_entity: Regex,
+    some_entity: Regex,
     play_by: Regex,
     play_artist: Regex,
     play_playlist: Regex,
@@ -425,6 +448,7 @@ impl Patterns {
             play_some_entity: r(
                 r"^(?i:play) (?i:some) (.+?)(?: (?i:by) (.+))?$",
             ),
+            some_entity: r(r"^(?i:some) (.+)$"),
             play_by: r(r"^(?:(?i:play)|(?i:put on)) (.+?) (?i:by) (.+)$"),
             play_artist: r(
                 r"^(?:(?:(?i:play)|(?i:put on)) )?(?:(?i:some) )?(?i:music) (?:(?i:from)|(?i:by)) (.+)$",
@@ -528,6 +552,20 @@ mod tests {
                 query: TrackQuery {
                     title: "Without Me".to_owned(),
                     artist: Some("Eminem".to_owned()),
+                    album: None,
+                }
+            }
+        );
+    }
+
+    #[test]
+    fn parses_bare_some_entity() {
+        assert_eq!(
+            command("Can you please some Gustavo Serati please?"),
+            Command::PlayTrack {
+                query: TrackQuery {
+                    title: "Gustavo Serati".to_owned(),
+                    artist: None,
                     album: None,
                 }
             }

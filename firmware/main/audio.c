@@ -23,7 +23,7 @@ static audio_frame_cb_t s_frame_cb;
 static audio_vad_cb_t s_vad_cb;
 
 #define FRAME_SAMPLES 320
-#define PREROLL_FRAMES 25 // 500 ms
+#define PREROLL_FRAMES 50 // 1 s
 #define VAD_ON_RMS 700
 #define VAD_OFF_RMS 600
 #define VAD_ON_FRAMES 3
