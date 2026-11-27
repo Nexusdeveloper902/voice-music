@@ -1,0 +1,198 @@
+# Verification Ledger
+
+**Project:** Local voice-controlled Spotify system
+**Date:** 2026-11-27
+**Purpose:** Separate verified facts from assumptions and unknowns. Every architectural claim in `spec.md` should point here.
+
+Legend:
+
+- **[V]** Verified on this machine or from a primary source during this investigation.
+- **[S]** Supported by a maintained project/source, but not tested on this hardware.
+- **[A]** Assumption; plausible but unproven.
+- **[U]** Unknown or unverified; a Phase 0 task must resolve it before the design depends on it.
+
+---
+
+## 1. Desktop environment
+
+| Claim | Status | Evidence |
+|---|---|---|
+| OS is Arch Linux, kernel `7.3.5-arch1-1` | [V] | `uname -a`, `/etc/os-release` |
+| CPU is Ryzen 5 5600G, 6 cores / 12 threads | [V] | `lscpu` |
+| RAM is 15 GiB total; 8.2 GiB used, 7.2 GiB available at inspection | [V] | `free -h` |
+| GPU is AMD Radeon RX 9060 XT (Navi 44), `gfx1200`, 16 GB VRAM | [V] | `lspci`, `rocminfo`, `rocm-smi` |
+| Kernel driver is `amdgpu`; `/dev/kfd` and `/dev/dri/renderD128` exist; user is in `render` and `video` | [V] | `lspci -nnk`, `ls -l /dev/dri /dev/kfd`, `id` |
+| ROCm/HIP installed version is **10.1**, not 6.4 | [V] | `pacman -Q` (`hip-runtime-amd 10.1`, `rocm-core 10.1`), `rocminfo` |
+| `llama.cpp` is built with HIP and sees the GPU | [V] | `ldd llama-cli` → `libggml-hip`, `libhipblas`, `librocblas`; `llama-cli --list-devices` → `ROCm0`, 16,304 MiB total, 16,206 MiB free |
+| Vulkan runtime is present via Mesa/RADV | [V] | `mesa 26.3.1`, `vulkan-radeon`, `vulkan-icd-loader`; `vulkaninfo` is not installed |
+| Audio server is PipeWire 1.6.11 with WirePlumber and EasyEffects | [V] | `pactl info`, `wpctl status`, systemd user units |
+| Default sink is the Ryzen analog stereo; HDMI sink is the LS32AG55x monitor | [V] | `wpctl status`, `aplay -l` |
+| Firefox is routed through the EasyEffects sink | [V] | `wpctl status` stream graph |
+| Rust 1.95.0 and Cargo 1.95.0 are installed | [V] | `rustc --version`, `cargo --version` |
+| Python 3.14.10, CMake 4.5.1, ffmpeg 9.1, Opus 1.6.1 are installed | [V] | `pacman -Q`, `--version` |
+| `onnxruntime-rocm` and `python-pytorch-rocm` are installed | [V] | `pacman -Q` |
+| A Rust ONNX embedding runtime/binding is not installed or verified | [U] | No `ort`/`fastembed` choice or build test yet; Phase 2 spike |
+| No Spotify client, no `playerctl` player, no librespot is installed/running | [V] | `pgrep`, `playerctl -l` |
+| `whisper.cpp` is built with HIP at `~/src/whisper.cpp/build-hip` | [V] | CMake `GGML_HIP=ON`; `whisper-cli` loads `ROCm0` |
+| Small model smoke test: 11 s JFK audio transcribed in ~0.86 s | [V] | `whisper-cli -m models/ggml-small.bin -f samples/jfk.wav -t 4` |
+| `ggml-small.bin` and `ggml-large-v3-turbo.bin` are downloaded | [V] | `~/src/whisper.cpp/models/` |
+| Spotify Soloist 1.4.0.23 x86_64 is installed at `~/apps/soloist/soloist` | [V] | `soloist --version` |
+| ESP-IDF is not installed / not on `PATH` | [V] | `IDF_PATH` unset, `idf.py` not found |
+| Existing AI assets: `llama.cpp` build, 27B ternary Bonsai GGUF, OpenWhispr Whisper base (142 MB) and Gemma-4-E2B GGUF | [V] | `~/llama.cpp/build/bin`, `~/models/bonsai2.5-27b`, `~/.cache/openwhispr` |
+| Project directory `~/Documents/voice-music` exists and was empty before this work | [V] | `ls -la` |
+
+### 1.1 Consequence
+
+The desktop is not the "ROCm 6.4" machine described in the brief. The installed ROCm 10.1 stack supports `gfx1200`, and the HIP path is already proven for `llama.cpp`. This de-risks a HIP build of `whisper.cpp`, but does **not** prove `whisper.cpp` HIP works; that remains a Phase 0 build/test item.
+
+---
+
+## 2. ESP32-S3 board
+
+The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Chip is ESP32-S3 (QFN56), revision v0.2 | [V] | `esptool chip-id` |
+| CPU: dual core + LP core, 240 MHz | [V] | `esptool chip-id` |
+| Embedded PSRAM: **8 MB** (AP_3v3) | [V] | `esptool chip-id` |
+| Flash: **16 MB**, quad, 3.3 V | [V] | `esptool flash-id` |
+| Crystal: 40 MHz; USB mode: USB-Serial/JTAG | [V] | `esptool chip-id` |
+| MAC: `84:c7:bb:59:84:0c` | [V] | `esptool read-mac` |
+| Board model is XH-S3E-AI V1.0 (ESP32-S3-N16R8) | [S] | User statement; board silkscreen/community sources; chip configuration matches N16R8 |
+| Full 16 MB flash backup exists | [V] | `backups/xh-s3e-ai-stock-2026-11-27.bin`, 16,777,216 bytes, SHA-256 `9347ce3b368eefd022524f8344206068d9cd620eb08f3f5dae71bc155321f15d`, mode `0600` |
+| Partition table: NVS 16 KB, otadata 8 KB, phy_init 4 KB, ota_0 4 MB, ota_1 4 MB, assets 8 MB | [V] | Parsed from flash offset `0x8000` |
+| Current firmware is XiaoZhi `bread-compact-wifi` | [V] | Firmware strings: `bread-compact-wifi`, `./main/boards/bread-compact-wifi/compact_wifi_board.cc` |
+| Current firmware uses an SSD1306 OLED driver | [V] | Strings: `esp_lcd_new_panel_ssd1306`, `SSD1306 driver installed` |
+| Current firmware's wake-word assets contain `wn9_alexa` only | [V] | `strings` of the 8 MB assets partition: `wn9_alexa`, `wakenet9l_v4h8_Alexa_3_0.640_0.650` |
+| Current firmware connects to `wss://api.tenclass.net/xiaozhi/v1/` | [V] | Firmware strings |
+| Current firmware has a working microphone | [S] | User statement; the board config and community sources agree |
+
+### 2.1 Pin map
+
+Verified from the firmware's own board config (`main/boards/bread-compact-wifi/config.h`, fetched 2026-11-27) and corroborated by the Zephyr board-support PR and the `jakeurs/live-speech-style-esp32` repository:
+
+| Function | GPIO | Status |
+|---|---|---|
+| I2S mic WS (LRCLK) | 4 | [V] config; [S] working firmware |
+| I2S mic SCK (BCLK) | 5 | [V] config; [S] working firmware |
+| I2S mic DIN | 6 | [V] config; [S] working firmware |
+| I2S speaker DOUT | 7 | [V] config |
+| I2S speaker BCLK | 15 | [V] config |
+| I2S speaker LRCK | 16 | [V] config |
+| WS2812 LED | 48 | [V] config |
+| BOOT button | 0 | [V] config |
+| Vol+ (unbound, v0.3+) | 40 | [V] config; physical presence [S] |
+| Vol− (unbound, v0.3+) | 39 | [V] config; physical presence [S] |
+| Touch button (may be unpopulated) | 47 | [V] config; physical presence [U] |
+| OLED SDA | 41 | [V] config |
+| OLED SCL | 42 | [V] config |
+| OLED size | 128×64 SSD1306 | [V] config/user; mirror X/Y true |
+| Audio input sample rate | 16 kHz | [V] config |
+| Audio output sample rate | 24 kHz | [V] config |
+
+The GitHub issue claiming the mic pins are unknown is contradicted by the working firmware's board config, the Zephyr PR ("all verified on hardware"), and the `jakeurs` firmware. Treat the issue as a different board revision or a faulty unit. A loopback test on this specific board is still a Phase 0 task.
+
+### 2.2 What is still unverified on the board
+
+| Item | Status | How to verify |
+|---|---|---|
+| Physical speaker population and quality | [U] | Play a tone through the NS4168 amp; listen |
+| OLED controller is SSD1306 (not SH1106) | [S] | Current firmware uses SSD1306 driver successfully; confirm with display test |
+| Touch button GPIO47 populated | [U] | Test capacitance/button; likely absent |
+| Microphone acoustic quality, noise floor, gain | [U] | Record silence/speech; measure RMS/SNR |
+| Wi-Fi RSSI/latency in the intended room | [U] | `ping`, RSSI logs, packet loss test |
+| Wake word performance of a custom model | [U] | Train and measure FAR/FRR on the device |
+| Power/thermal behavior when always on | [U] | 24 h soak with USB power |
+
+---
+
+## 3. Third-party capabilities
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Spotify Soloist is an official Spotify headless Connect client | [V] | `developer.spotify.com/documentation/soloist`, Spotify for Developers blog 2026-08-13, `github.com/spotify/soloist` |
+| Soloist runs on Linux x86_64, uses PipeWire (PulseAudio fallback) | [V] | Soloist docs |
+| Soloist exposes a local WebSocket API for play/pause/seek/volume/shuffle/repeat/add-to-queue, `activate`/`deactivate`, playback events, and queue metadata up to 80 tracks | [V] | Soloist WS reference, fetched 2026-11-27 |
+| Soloist requires a Spotify for Developers account and an API key; the account creating the key must have Premium | [V] | Soloist docs |
+| Soloist builds expire 90 days after build date; expired builds exit with code 10 | [V] | Soloist docs |
+| Soloist's WebSocket API has no built-in authentication, authorization, TLS, Origin validation, or exposure policy | [V] | Soloist docs |
+| Soloist WS `play` accepts an optional playable URI (track, album, playlist, or episode) | [V] docs; [U] runtime | Official WS reference; live test pending API key |
+| Soloist WS `activate` can make the local device the active Connect device | [V] docs; [U] runtime | Official WS reference; live test pending API key |
+| Soloist follows the PipeWire default sink automatically when it changes | [U] | Must test; likely needs a stream move/restart |
+| Spotifast is a real Rust/egui Spotify client, v0.17.2, MIT, 100–250 MB, local playback via librespot or Soloist, `playerctl --player=spotifast` | [V] | `github.com/crmne/spotifast`, `spotifast.rocks` |
+| Spotifast is a GUI app, not a headless daemon | [V] | Project docs |
+| librespot-based clients are unofficial and can break on Spotify protocol/DRM changes | [S] | Reports of "Spotify refused the audio key" and PlayPlay DRM rollout; not independently tested |
+| `whisper.cpp` supports HIP and Vulkan backends | [S] | Upstream docs/build options; must build and test on `gfx1200` |
+| `llama.cpp` HIP works on `gfx1200` | [V] | `llama-cli --list-devices` |
+| `microWakeWord` is an open-source per-phrase wake-word engine that can run on ESP32-S3 | [S] | Project docs/Home Assistant usage; must integrate and measure |
+| Picovoice Porcupine can generate custom keyword models from text | [S] | Vendor docs; ESP32-S3 support and licensing [U] |
+| ESP-SR WakeNet supports fixed stock phrases and paid custom WakeNet models | [S] | Espressif ESP-SR docs; exact stock model set depends on version |
+| Spotify Web API `/v1/search` is usable by a newly created Developer app with user OAuth in 2026 | [U] | Must create the app and test; Spotify has changed API access rules before |
+| Spotify Web API supports personal playlist access with `playlist-read-private` | [S] | API docs; must test with the user's account |
+| Spotify Web API can transfer playback to a Connect device with `PUT /me/player` | [S] | API docs; must test with Soloist as the device |
+| Spotify Web API can clear the queue | [U] | Likely not supported; verify before promising the command |
+
+---
+
+## 4. Assumptions
+
+- The user has Spotify Premium and can create a Spotify for Developers app/key. (User statement: Premium.)
+- The PC is normally on and logged in when voice control is used; it is wired to the same LAN as the ESP32's 2.4 GHz Wi-Fi.
+- The user mostly uses headphones, so acoustic echo from PC speakers is not the primary MVP case.
+- The user can record 100+ utterances with the real board in the real room.
+- The user chose “Hey, real quick” and accepts the one-time custom wake-word training step. The phrase is provisional; it is three syllables but still a common conversational phrase, so false accepts may force a longer phrase.
+- The desktop's 16 GB RAM is shared with games/browser; GPU VRAM cannot be assumed free.
+- The board's 8 MB PSRAM and 16 MB flash are sufficient for the firmware, wake-word model, UI assets, and OTA slots. (Likely; verify image size.)
+- Spotify Soloist's 90-day build expiry is acceptable if handled by a predictable update check.
+- A small CPU sentence-embedding model can classify no-slot command paraphrases within the idle/latency budget; unverified, Phase 2 experiment.
+
+---
+
+## 5. Open verification tasks (Phase 0)
+
+1. Build `whisper.cpp` with HIP (`gfx1200`), Vulkan, and CPU; run Small and Large-v3-turbo on the same audio; record RTF, VRAM, load time, WER/CER.
+2. Install Soloist, generate an API key, read the full WS reference, and test: URI playback, context playback, queue add, pause/seek/volume, state events, device visibility, RSS/CPU.
+3. Test whether Soloist follows a PipeWire default-sink change; implement a `pactl`/`pw-link` stream move if not.
+4. Create a Spotify Developer app, complete PKCE, and test `/v1/search`, `/me/playlists`, `/me/player/devices`, `/me/player` transfer, and rate limits.
+5. Train a microWakeWord model for “Hey, real quick” (with hard negatives); integrate TFLite Micro on the S3; measure FAR/FRR and CPU/RAM. If FAR >1/h, retrain a longer phrase.
+6. Run a mic→speaker loopback and an OLED/button test on this board; confirm the pin map, display controller, and BOOT 1/2/3-tap detection (Vol+/− unbound).
+7. Measure the board's Wi-Fi latency/jitter/packet loss at the intended location.
+8. Measure idle and session RSS/VRAM for the daemon, ASR worker, Soloist, LLM fallback, and the semantic router when enabled.
+9. Verify that the wake-word tail can be trimmed without clipping the command; tune on the corpus.
+10. Confirm the Spotify Web API access rules for a new app in 2026 before making search a hard dependency.
+11. Measure BOOT single/double/triple-tap false classifications and tune the 350 ms window on the real button.
+
+### 5.1 Phase 2 experiment (not a Phase 0 gate)
+
+- Evaluate the optional semantic intent router (ADR-009): verify a Rust ONNX CPU path and quantized model, build no-slot exemplars and hard negatives, and a held-out set; compare parser-only vs parser+router vs parser+LLM; measure wrong executions, LLM avoidance, p95 latency, and RSS.
+
+---
+
+## 6. Backup handling
+
+`backups/xh-s3e-ai-stock-2026-11-27.bin` is a full 16 MB flash image of the working XiaoZhi firmware. It may contain Wi-Fi credentials, device tokens, and other secrets in NVS. It is mode `0600` and must not be committed to git or shared. Add `backups/` to `.gitignore`.
+
+Restore command (only if needed):
+
+```bash
+esptool --port /dev/ttyACM0 --baud 921600 write-flash 0 backups/xh-s3e-ai-stock-2026-11-27.bin
+```
+
+Do not restore while the daemon or a serial monitor is using the port.
+
+---
+
+## 7. User decisions (not verification)
+
+These are choices, not measured facts. They are recorded here so the spec and the ledger do not drift.
+
+| Decision | Value | Date |
+|---|---|---|
+| Wake phrase | “Hey, real quick” (provisional; three syllables) | 2026-11-27 |
+| Button mapping | BOOT 1 tap = play/pause or last context; 2 taps = next; 3 taps = previous; long press = PTT | 2026-11-27 |
+| Volume | Voice-only: up/down/set/mute/unmute; Vol+/− unbound | 2026-11-27 |
+| Phone transfer | Voice “move playback here”: Soloist `activate` first, Web API transfer fallback; manual Connect also works | 2026-11-27 |
+| TTS | Piper, default on; voice enable/disable (“disable your voice” / “you can talk again”); OLED fallback | 2026-11-27 |
+| LLM residency | GPU preferred, CPU fallback, both on demand and unloaded when idle | 2026-11-27 |
+| Intent routing | Parser first; optional embedding router for no-slot command paraphrases; LLM keeps entity/slot extraction; Phase 2 gate (ADR-009) | 2026-11-27 |

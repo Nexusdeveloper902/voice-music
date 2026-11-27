@@ -1,0 +1,97 @@
+# voice-music
+
+Local, voice-controlled Spotify for a single home network.
+
+An ESP32-S3 board acts as an always-on microphone/UI terminal. A Rust daemon on an Arch Linux desktop does wake-word follow-up, ASR, intent parsing, Spotify catalog search, and playback control. Audio never goes to a cloud speech service.
+
+**Status:** engineering specification v0.4; daemon implementation started. The firmware on the board has been backed up in full.
+
+## Implementation status
+
+Working in `daemon/`:
+
+- Config loading/validation, PSK/HMAC WebSocket authentication, replay protection, protocol codec, session limits.
+- Deterministic parser for the core command set, including TTS on/off, volume, mute/unmute, transport, queue, seek, shuffle/repeat, and playback transfer.
+- Soloist WebSocket client for state, play/pause, next/previous, volume, seek, and `activate`.
+- Playback controller for BOOT `play_pause_or_last`, persisted last context, mute/unmute restore, and state confirmation.
+- ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks.
+- 45 unit tests and 3 integration tests passing.
+
+Verified locally:
+
+- `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT.
+- `ggml-large-v3-turbo.bin` downloaded for the corpus benchmark.
+- Spotify Soloist 1.4.0.23 installed. Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs an API key.
+
+Not implemented yet: firmware, real-device ASR validation, catalog search/Web API, TTS audio, semantic router, systemd units. See [`docs/spec.md`](docs/spec.md) for the full design.
+
+### Run the daemon
+
+```bash
+cd daemon
+cp config.example.toml ~/.config/voice-music/config.toml
+# Edit device_allowlist and the whisper model path.
+export VOICEMUSIC_PSK='a-long-random-secret'
+cargo run -- --check --config ~/.config/voice-music/config.toml
+cargo run -- --config ~/.config/voice-music/config.toml
+```
+
+The daemon listens on `127.0.0.1:8765` by default; set `daemon.bind = "0.0.0.0:8765"` only on a trusted LAN.
+
+## Hardware
+
+- **Terminal:** ESP32-S3 `XH-S3E-AI V1.0` (N16R8), 8 MB PSRAM, 16 MB flash, 2.4 GHz Wi-Fi.
+- **Verified I/O:** I2S mic on GPIO 4/5/6; NS4168 I2S amp on 7/15/16; SSD1306 128×64 OLED on I2C 41/42; buttons on 0/40/39; WS2812 LED on 48.
+- **Host:** Arch Linux, Ryzen 5 5600G, 16 GB RAM, RX 9060 XT (`gfx1200`, 16 GB), ROCm 10.1, PipeWire 1.6.11.
+- **Playback:** Spotify Soloist (official headless Connect client), with the Spotify Web API for catalog/search/library and the `PlayerBackend` trait for fallbacks.
+
+## Architecture at a glance
+
+```text
+ESP32-S3: wake word → mic capture + pre-roll + VAD → WebSocket PCM
+PC:       WS/auth → session/utterance FSM → whisper.cpp worker
+          → parser (optional semantic router → LLM fallback)
+          → Spotify search/resolver → Soloist playback
+          → state confirmation → OLED feedback
+```
+
+No microservices. One Rust daemon, one native ASR worker process (for crash/VRAM isolation), and the third-party Soloist process.
+
+## Documentation
+
+- [`docs/spec.md`](docs/spec.md) — full engineering specification: architecture, firmware, daemon, protocol, state machines, ASR/backend comparisons, catalog resolution, command design, error handling, testing, roadmap.
+- [`docs/verification.md`](docs/verification.md) — what is verified vs assumed vs unknown, with evidence and dates.
+- [`docs/protocol.md`](docs/protocol.md) — wire protocol quick reference.
+- [`docs/adr/`](docs/adr/) — architecture decision records.
+
+## Safety and secrets
+
+- The full 16 MB stock flash image is at `backups/xh-s3e-ai-stock-2026-11-27.bin` (mode `0600`). It may contain Wi-Fi credentials and device tokens. `backups/` is gitignored; do not share or commit it.
+- Restore only when needed:
+  ```bash
+  esptool --port /dev/ttyACM0 --baud 921600 write-flash 0 backups/xh-s3e-ai-stock-2026-11-27.bin
+  ```
+- Never commit Spotify tokens, the Soloist API key, or the device PSK.
+- Bind the Soloist WebSocket to `127.0.0.1`; it has no built-in auth.
+- Speech is never executed as shell. Only typed, validated commands reach the player.
+
+## Decisions (2026-11-27)
+
+- Wake phrase: **“Hey, real quick”**, provisional. It is three syllables but still a common conversational phrase, so false accepts are the main risk; retrain a longer phrase if FAR is too high.
+- Button mapping: BOOT single tap = play/pause, or resume the last context when idle; double tap = next; triple tap = previous; long press = listen/PTT. Vol+/− are unbound.
+- Volume: voice-only (“volume up/down”, “volume 40”, “louder”, “quieter”, “mute”, “unmute”). No physical volume controls.
+- Phone transfer: voice “move playback here” via the Spotify Web API; manual Connect also works.
+- TTS: optional Piper on the PC, default on; enable/disable by voice (“disable your voice” / “you can talk again”); OLED remains the primary feedback channel.
+- Last context: the daemon persists the last successfully started playlist/album/artist; one tap after idle resumes it.
+- LLM: GPU preferred, CPU fallback, both loaded on demand and unloaded when idle.
+- Intent routing: parser first; optional embedding router for no-slot command paraphrases (TTS/volume/transport); the LLM keeps entity/slot extraction. See ADR-009; disabled until the Phase 2 gate.
+
+## Next step
+
+Phase 0 verification spikes, in this order:
+
+1. Soloist: install, API key, WS capability test (URI/context play, queue, state, sink following, RSS/CPU).
+2. Spotify Web API: create the developer app, PKCE, verify search/playlists/device transfer in 2026.
+3. `whisper.cpp`: build HIP/Vulkan/CPU, benchmark Small vs Large-v3-turbo on the 100+ corpus.
+4. microWakeWord: train “Hey, real quick”, integrate, measure FAR/FRR; have a longer phrase ready as fallback.
+5. Board: loopback, OLED/buttons, Wi-Fi latency, wake-word trim.

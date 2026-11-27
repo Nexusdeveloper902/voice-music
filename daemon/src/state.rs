@@ -1,0 +1,68 @@
+use std::sync::Arc;
+
+use anyhow::Result;
+
+use crate::{
+    asr::{AsrEngine, WhisperCliAsr},
+    auth::ReplayCache,
+    config::{Config, expand_home},
+    player::{PlaybackController, SoloistBackend},
+    session::SessionRegistry,
+};
+
+pub struct AppState {
+    pub config: Arc<Config>,
+    psk: Arc<Vec<u8>>,
+    pub replay: ReplayCache,
+    pub sessions: Arc<SessionRegistry>,
+    pub player: Arc<PlaybackController>,
+    pub asr: Arc<dyn AsrEngine>,
+}
+
+impl AppState {
+    pub fn new(config: Config, psk: Vec<u8>) -> Result<Arc<Self>> {
+        let asr = Arc::new(WhisperCliAsr::from_config(&config.asr));
+        Self::new_with_asr(config, psk, asr)
+    }
+
+    pub fn new_with_asr(
+        config: Config,
+        psk: Vec<u8>,
+        asr: Arc<dyn AsrEngine>,
+    ) -> Result<Arc<Self>> {
+        let backend = Arc::new(SoloistBackend::new(config.spotify.soloist_ws.clone()));
+        let last_context_path = if config.playback.last_context_file.is_empty() {
+            None
+        } else {
+            Some(expand_home(&config.playback.last_context_file))
+        };
+        let player = Arc::new(PlaybackController::new(
+            backend,
+            last_context_path,
+            config.playback.default_playlist_uri.clone(),
+            config.playback.unmute_default_percent,
+        )?);
+        Ok(Self::new_with_parts(config, psk, asr, player))
+    }
+
+    pub fn new_with_parts(
+        config: Config,
+        psk: Vec<u8>,
+        asr: Arc<dyn AsrEngine>,
+        player: Arc<PlaybackController>,
+    ) -> Arc<Self> {
+        let sessions = Arc::new(SessionRegistry::new(config.daemon.max_sessions));
+        Arc::new(Self {
+            config: Arc::new(config),
+            psk: Arc::new(psk),
+            replay: ReplayCache::default(),
+            sessions,
+            player,
+            asr,
+        })
+    }
+
+    pub fn psk(&self) -> &[u8] {
+        self.psk.as_slice()
+    }
+}

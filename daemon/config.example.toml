@@ -1,0 +1,82 @@
+# Copy to ~/.config/voice-music/config.toml and edit.
+# Never put the PSK in this file. Use VOICEMUSIC_PSK or a 0600 psk_file.
+
+[daemon]
+bind = "0.0.0.0:8765"
+device_allowlist = ["xh-s3e-ai-84c7bb59840c"]
+allow_any_device = false
+max_sessions = 1
+log_level = "info"
+psk_env = "VOICEMUSIC_PSK"
+# psk_file = "~/.config/voice-music/psk"
+
+[audio]
+sample_rate = 16000
+channels = 1
+frame_ms = 20
+pre_roll_ms = 500
+vad_silence_ms = 700
+max_utterance_ms = 30000
+session_idle_ms = 20000
+max_buffer_ms = 60000
+
+[asr]
+worker = "/usr/local/bin/voicemusic-asr"
+command = "~/src/whisper.cpp/build-hip/bin/whisper-cli"
+model_path = "~/src/whisper.cpp/models/ggml-small.bin"
+models_dir = "~/.local/share/voice-music/models"
+warm_model = "small-q5_1"
+fallback_model = "small-q5_1"
+escalation_model = "large-v3-turbo-q5_0"
+threads = 4
+language = "en"
+use_gpu = true
+timeout_ms = 60000
+idle_unload_ms = 300000
+gpu_min_free_mb = 2500
+
+[intent]
+llm_enabled = true
+llm_model = "gemma-4-e2b-q4"
+llm_gpu_preferred = true
+llm_on_demand = true
+llm_gpu_min_free_mb = 2000
+llm_cpu_fallback = true
+llm_idle_unload_ms = 120000
+llm_timeout_ms = 3000
+
+[intent.semantic]
+enabled = false
+model = "all-MiniLM-L6-v2-int8"
+backend = "onnx-cpu"
+confidence_threshold = 0.80
+margin_threshold = 0.08
+load_policy = "resident-if-fits"
+max_inference_ms = 200
+
+[tts]
+enabled = true
+engine = "piper"
+voice = "en_US-lessac-medium"
+sample_rate = 24000
+max_chars = 300
+barge_in = true
+
+[controls]
+multi_tap_window_ms = 350
+long_press_ms = 600
+volume_buttons = "disabled"
+
+[playback]
+last_context_file = "~/.local/state/voice-music/last_context.json"
+default_playlist_uri = ""
+unmute_default_percent = 30
+
+[spotify]
+soloist_ws = "ws://127.0.0.1:9090"
+market = "US"
+explicit = false
+
+[player]
+follow_default_sink = true
+bypass_easyeffects = true

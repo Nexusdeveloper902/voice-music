@@ -1,0 +1,36 @@
+# Build outputs
+/target/
+/daemon/target/
+/asr-worker/target/
+/firmware/build/
+/firmware/sdkconfig
+/firmware/sdkconfig.old
+/firmware/managed_components/
+/firmware/components/*/build/
+
+# Secrets and local configuration
+.env
+secrets/
+*.key
+*.pem
+config.toml
+
+# Flash backups, model weights, and generated assets
+backups/
+models/
+*.gguf
+*.onnx
+*.pt
+*.tflite
+*.bin
+
+# Audio captures and private corpus data
+*.wav
+*.flac
+*.opus
+corpus/private/
+
+# Logs and scratch files
+*.log
+/tmp/
+.DS_Store
