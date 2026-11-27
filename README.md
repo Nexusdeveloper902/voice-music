@@ -14,7 +14,7 @@ Working in `daemon/`:
 - Deterministic parser for the core command set, including TTS on/off, volume, mute/unmute, transport, queue, seek, shuffle/repeat, and playback transfer.
 - Soloist WebSocket client for state, play/pause, next/previous, volume, seek, and `activate`.
 - Playback controller for BOOT `play_pause_or_last`, persisted last context, mute/unmute restore, and state confirmation.
-- ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks.
+- ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks. A live synthetic-speech test (`flite` → daemon → Whisper → parser → `config.set`) is also verified.
 - 46 unit tests and 3 integration tests passing.
 
 Verified locally:

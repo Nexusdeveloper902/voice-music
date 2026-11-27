@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use anyhow::Result;
 
@@ -17,6 +20,7 @@ pub struct AppState {
     pub sessions: Arc<SessionRegistry>,
     pub player: Arc<PlaybackController>,
     pub asr: Arc<dyn AsrEngine>,
+    pub tts_enabled: AtomicBool,
 }
 
 impl AppState {
@@ -52,6 +56,7 @@ impl AppState {
         player: Arc<PlaybackController>,
     ) -> Arc<Self> {
         let sessions = Arc::new(SessionRegistry::new(config.daemon.max_sessions));
+        let tts_enabled = AtomicBool::new(config.tts.enabled);
         Arc::new(Self {
             config: Arc::new(config),
             psk: Arc::new(psk),
@@ -59,7 +64,16 @@ impl AppState {
             sessions,
             player,
             asr,
+            tts_enabled,
         })
+    }
+
+    pub fn tts_enabled(&self) -> bool {
+        self.tts_enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_tts_enabled(&self, enabled: bool) {
+        self.tts_enabled.store(enabled, Ordering::Relaxed);
     }
 
     pub fn psk(&self) -> &[u8] {

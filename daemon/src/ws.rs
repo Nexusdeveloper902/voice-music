@@ -87,7 +87,6 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
         "device authenticated"
     );
 
-    let mut tts_enabled = state.config.tts.enabled;
     let mut tracker = AudioTracker::default();
     let mut heartbeat = interval_at(
         Instant::now() + Duration::from_secs(5),
@@ -113,7 +112,6 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
                             state,
                             &lease,
                             text.as_str(),
-                            &mut tts_enabled,
                             &mut tracker,
                         ).await? {
                             Dispatch::Continue => {}
@@ -268,7 +266,6 @@ async fn handle_text(
     state: &Arc<AppState>,
     lease: &SessionLease,
     text: &str,
-    tts_enabled: &mut bool,
     tracker: &mut AudioTracker,
 ) -> Result<Dispatch> {
     let message = ControlMessage::parse(text)?;
@@ -278,7 +275,7 @@ async fn handle_text(
         }
         "config.set" => {
             let config: ConfigSet = message.payload()?;
-            *tts_enabled = config.tts_enabled;
+            state.set_tts_enabled(config.tts_enabled);
             info!(
                 device_id = %lease.device_id(),
                 tts_enabled = config.tts_enabled,
@@ -355,7 +352,7 @@ async fn handle_text(
                         confidence = parsed.confidence,
                         "transcript parsed"
                     );
-                    let feedback = execute_command(ws, state, parsed.command, tts_enabled).await?;
+                    let feedback = execute_command(ws, state, parsed.command).await?;
                     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
                 }
                 Err(err) => {
@@ -438,15 +435,10 @@ async fn handle_text(
     Ok(Dispatch::Continue)
 }
 
-async fn execute_command(
-    ws: &mut Ws,
-    state: &Arc<AppState>,
-    command: Command,
-    tts_enabled: &mut bool,
-) -> Result<Feedback> {
+async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -> Result<Feedback> {
     match command {
         Command::SetTts { enabled } => {
-            if *tts_enabled == enabled {
+            if state.tts_enabled() == enabled {
                 return Ok(Feedback {
                     state: "tts".to_owned(),
                     text: Some(format!(
@@ -457,7 +449,7 @@ async fn execute_command(
                     retryable: None,
                 });
             }
-            *tts_enabled = enabled;
+            state.set_tts_enabled(enabled);
             send_json(ws, "config.set", json!({"tts_enabled": enabled})).await?;
             Ok(Feedback {
                 state: "sent".to_owned(),

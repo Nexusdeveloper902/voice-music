@@ -42,6 +42,8 @@ Legend:
 | Soloist WS runs on `127.0.0.1:9091`; API key stored with `setup-api-key` | [V] | `soloist ctl status`; no key in `ps` |
 | Live daemon handshake/ping/session end work against the running daemon | [V] | Python WS client with the provisioned PSK |
 | `media next` returns `spotify_not_logged_in` until Soloist is logged in | [V] | Live daemon test; no false playback claim |
+| Synthetic speech “disable your voice” runs through live ASR → parser → `config.set` | [V] | `flite` WAV sent with `tools/ws_send_wav.py`; response `tts_enabled:false` |
+| TTS off is idempotent and survives a new WS session | [V] | second disable returned “already off”; enable returned `tts_enabled:true` |
 | ESP-IDF v5.5.6 is installed at `~/esp/esp-idf` | [V] | `install.sh esp32s3`; build/flash of the bring-up app |
 | Bring-up firmware builds and flashes to `/dev/ttyACM0` | [V] | `idf.py build`; app 0x43cd0 bytes; 16 MB flash detected |
 | Bring-up initializes SSD1306, buttons, I2S mic/speaker, 8 MB PSRAM | [V] | Serial log: `SSD1306 initialized`, `buttons initialized`, `I2S mic and speaker initialized`, PSRAM test OK |
