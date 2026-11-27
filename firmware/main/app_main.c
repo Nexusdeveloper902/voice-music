@@ -37,6 +37,9 @@ void app_main(void) {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 
+    // Shut the speaker before anything else can enable it.
+    audio_amp_shutdown();
+
     err = oled_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OLED init failed: %s", esp_err_to_name(err));
@@ -51,7 +54,8 @@ void app_main(void) {
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "audio init failed: %s", esp_err_to_name(err));
     } else {
-        audio_play_beep();
+        // Boot chime is intentionally disabled while the terminal is being
+        // brought up; the amp stays muted until TTS is implemented.
         audio_start_mic_task();
     }
 

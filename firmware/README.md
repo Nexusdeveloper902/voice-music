@@ -5,7 +5,7 @@ ESP-IDF C11 firmware for the XH-S3E-AI / ESP32-S3-N16R8 terminal.
 Current scope:
 
 - SSD1306 128×64 OLED on I2C GPIO 41/42, 5×7 text rendering.
-- NS4168 I2S speaker path on GPIO 7/15/16 with a short boot beep.
+- NS4168 I2S speaker path on GPIO 7/15/16; amplifier enable GPIO17 is held low and the boot chime is disabled until TTS exists.
 - I2S microphone on GPIO 4/5/6, 16 kHz, 20 ms frames, per-frame DC removal.
 - BOOT (0), Vol+ (40), Vol− (39) as active-low inputs with debounce.
 - Wi-Fi station connect from the stock `wifi` NVS namespace, or
@@ -51,6 +51,7 @@ start speaking just after the OLED shows `LISTENING`.
 ## Expected output
 
 - OLED shows `WIFI` → `CONNECT` → `READY` when the daemon handshake succeeds.
+- No speaker output at boot: TX is disabled and GPIO17 (amp enable) is low.
 - Serial logs `wifi: connecting to SSID ...`, `wifi: got IPv4 ...`,
   `ws: auth sent ...`, and `voice: utterance ... started/ended`.
 - `mic dc=... ac_rms=...` logs continue about once per second.

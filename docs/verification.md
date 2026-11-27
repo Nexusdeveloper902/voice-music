@@ -50,7 +50,8 @@ Legend:
 | Bring-up firmware builds and flashes to `/dev/ttyACM0` | [V] | `idf.py build`; app 0x43cd0 bytes; 16 MB flash detected |
 | Bring-up initializes SSD1306, buttons, I2S mic/speaker, 8 MB PSRAM | [V] | Serial log: `SSD1306 initialized`, `buttons initialized`, `I2S mic and speaker initialized`, PSRAM test OK |
 | Mic produces live samples with ~1.5–2.5k AC RMS in the quiet room | [V] | Repeated `mic dc=... ac_rms=...` logs; speech check pending |
-| Boot beep is audible and OLED pattern is visible | [V] | User confirmed the VM mark and beep on 2026-11-27 |
+| Boot beep is audible and OLED pattern is visible | [V] | User confirmed the VM mark and beep on 2026-11-27 (earlier bring-up image) |
+| Current transport image holds the amp muted at boot | [V] | `audio_amp_shutdown()` drives GPIO17 low and I2S TX stays disabled; boot chime removed. Audible-silence confirmation pending |
 | Existing AI assets: `llama.cpp` build, 27B ternary Bonsai GGUF, OpenWhispr Whisper base (142 MB) and Gemma-4-E2B GGUF | [V] | `~/llama.cpp/build/bin`, `~/models/bonsai2.5-27b`, `~/.cache/openwhispr` |
 | Project directory `~/Documents/voice-music` exists and was empty before this work | [V] | `ls -la` |
 
@@ -83,10 +84,10 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | The microphone produces live samples in the bring-up firmware | [V] | `mic dc/ac_rms/min/max` logs; ~1.5–2.5k AC RMS quiet |
 | Firmware Wi-Fi/WebSocket transport builds cleanly | [V] | ESP-IDF v5.5.6; `espressif/esp_websocket_client` 1.8.0; app image 0xef250 bytes |
 | Stock NVS retains `wifi`/`ssid` and `wifi`/`password` | [V] | Backup NVS strings; firmware reads the namespace read-only |
-| Firmware NVS credential read and Wi-Fi join on hardware | [U] | Board was not connected at `/dev/ttyACM0` when the transport image was built; flash/join test pending |
-| Firmware WebSocket challenge/auth handshake on hardware | [U] | Implemented in `ws_client.c`; pending board reconnect |
+| Firmware NVS credential read and Wi-Fi join on hardware | [V] | Flashed 2026-11-27; serial `connecting to SSID PEREZ`, WPA3-SAE H2E, RSSI -46, IP `192.168.40.221` |
+| Firmware WebSocket challenge/auth handshake on hardware | [V] | Serial `auth sent` → `authenticated; session=c9919c...`; daemon TCP ESTAB from `192.168.40.221` |
 | Hold-BOOT PCM streaming to daemon and ASR end-to-end on hardware | [U] | Implemented in `audio.c`/`voice_session.c`; pending physical test |
-| OLED 5×7 status/feedback text on hardware | [U] | Font and renderer compile; pending display test |
+| OLED 5×7 status/feedback text on hardware | [U] | `ui ready` logged after SSD1306 init; visual confirmation and track text pending |
 
 ### 2.1 Pin map
 
@@ -121,7 +122,7 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 | OLED controller is SSD1306 (not SH1106) | [S] | Current firmware uses SSD1306 driver successfully; confirm with display test |
 | Touch button GPIO47 populated | [U] | Test capacitance/button; likely absent |
 | Microphone acoustic quality, noise floor, gain | [U] | Record silence/speech; measure RMS/SNR |
-| Wi-Fi RSSI/latency in the intended room | [U] | `ping`, RSSI logs, packet loss test |
+| Wi-Fi RSSI/latency in the intended room | [U] | RSSI -46 observed at join; sustained ping/jitter/packet-loss test pending |
 | Wake word performance of a custom model | [U] | Train and measure FAR/FRR on the device |
 | Power/thermal behavior when always on | [U] | 24 h soak with USB power |
 
@@ -192,7 +193,7 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 3. Test whether Soloist follows a PipeWire default-sink change; implement a `pactl`/`pw-link` stream move if not.
 4. Create a Spotify Developer app, complete PKCE, and test `/v1/search`, `/me/playlists`, `/me/player/devices`, `/me/player` transfer, and rate limits.
 5. Train a microWakeWord model for “Hey, real quick” (with hard negatives); integrate TFLite Micro on the S3; measure FAR/FRR and CPU/RAM. If FAR >1/h, retrain a longer phrase.
-6. Flash the Wi-Fi/WebSocket transport, verify the NVS Wi-Fi join, PSK/HMAC handshake, OLED text, and hold-BOOT PCM streaming end-to-end; then run a mic→speaker loopback and confirm BOOT 1/2/3-tap detection (Vol+/− unbound).
+6. Hold BOOT to verify real-device PCM streaming → ASR → playback end-to-end, confirm the OLED text visually, then run a mic→speaker loopback and confirm BOOT 1/2/3-tap detection (Vol+/− unbound). Wi-Fi join and PSK/HMAC auth are verified.
 7. Measure the board's Wi-Fi latency/jitter/packet loss at the intended location.
 8. Measure idle and session RSS/VRAM for the daemon, ASR worker, Soloist, LLM fallback, and the semantic router when enabled.
 9. Verify that the wake-word tail can be trimmed without clipping the command; tune on the corpus.

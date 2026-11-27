@@ -305,7 +305,7 @@ Why not fork XiaoZhi:
 
 Trade-off: more bring-up work in Phase 0/1. Mitigation: copy the small board-init patterns (I2S simplex, SSD1306 I2C, button GPIOs) from the verified config; keep the firmware modular.
 
-Current transport implementation: the firmware reads Wi-Fi credentials from the stock `wifi` NVS namespace, connects as a station, opens a WebSocket to `DAEMON_WS_URI`, sends `hello`, computes the challenge HMAC-SHA256, streams 20 ms PCM frames while BOOT is held, and renders daemon feedback on the OLED. Wake word, firmware VAD/pre-roll, TTS downlink, and OTA remain open. The code builds but the board was disconnected when the image was ready, so none of the transport paths are marked verified yet.
+Current transport implementation: the firmware reads Wi-Fi credentials from the stock `wifi` NVS namespace, connects as a station, opens a WebSocket to `DAEMON_WS_URI`, sends `hello`, computes the challenge HMAC-SHA256, streams 20 ms PCM frames while BOOT is held, and renders daemon feedback on the OLED. Wake word, firmware VAD/pre-roll, TTS downlink, and OTA remain open. The image is flashed; Wi-Fi join and the challenge/HMAC handshake are verified on the board. The hold-BOOT audio path and OLED text still need physical verification.
 
 ESP-IDF v5.5.6 is installed at `~/esp/esp-idf`; the firmware README records the build and flash steps. The current transport implementation is in `firmware/main/` (`wifi.c`, `ws_client.c`, `voice_session.c`); hardware verification is pending board reconnect.
 
@@ -320,7 +320,7 @@ ESP-IDF v5.5.6 is installed at `~/esp/esp-idf`; the firmware README records the 
 | LED | WS2812 on GPIO 48 (RMT or SPI) |
 | Touch | GPIO 47; treat as optional/unpopulated until tested |
 
-The amplifier may require an enable pin. The XiaoZhi `bread-compact-wifi` config does not show one, but the XH-S3E-AI issue report mentions GPIO 17 as an amp enable. Verify on the board; if needed, drive it high at boot.
+The XH-S3E-AI issue report identifies GPIO17 as the active-high NS4168 amplifier enable. The current firmware drives it low at boot, disables I2S TX while idle, and does not play a boot chime; drive it high only when TTS/chime output is actually being written. This avoids audible hiss from an enabled amp with no I2S clock.
 
 ### 7.3 Tasks and memory
 

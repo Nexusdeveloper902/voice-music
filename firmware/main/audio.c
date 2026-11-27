@@ -16,6 +16,7 @@ static const char *TAG = "audio";
 static i2s_chan_handle_t s_rx = NULL;
 static i2s_chan_handle_t s_tx = NULL;
 static volatile bool s_streaming;
+static bool s_amp_ready;
 static audio_frame_cb_t s_frame_cb;
 
 // The stock board codec uses 32-bit I2S slots even though the application
@@ -92,10 +93,33 @@ static esp_err_t init_tx(void) {
         BOARD_SPK_DOUT_GPIO, I2S_GPIO_UNUSED);
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(s_tx, &std_cfg), TAG,
                         "i2s_channel_init_std_mode tx");
-    return i2s_channel_enable(s_tx);
+    // Keep TX disabled while idle. An enabled TX with no DMA data underruns,
+    // and the NS4168 turns that into audible hiss.
+    return ESP_OK;
+}
+
+void audio_amp_shutdown(void) {
+    if (!s_amp_ready) {
+        gpio_config_t cfg = {
+            .pin_bit_mask = (1ULL << BOARD_AMP_EN_GPIO),
+            .mode = GPIO_MODE_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        if (gpio_config(&cfg) != ESP_OK) {
+            ESP_LOGW(TAG, "amp GPIO config failed");
+            return;
+        }
+        s_amp_ready = true;
+    }
+    gpio_set_level(BOARD_AMP_EN_GPIO, 0);
 }
 
 esp_err_t audio_init(void) {
+    // Mute the class-D amplifier first; an enabled amp with no I2S clock is
+    // audible as hiss.
+    audio_amp_shutdown();
     ESP_RETURN_ON_ERROR(init_rx(), TAG, "init rx");
     ESP_RETURN_ON_ERROR(init_tx(), TAG, "init tx");
     ESP_LOGI(TAG, "I2S mic and speaker initialized (32-bit slots)");
@@ -114,12 +138,30 @@ void audio_play_beep(void) {
             (int16_t)(sin(two_pi * 440.0 * i / BOARD_AUDIO_OUTPUT_RATE) * 3000.0);
         samples[i] = (int32_t)value * 65536;
     }
+
+    audio_amp_shutdown();
+    gpio_set_level(BOARD_AMP_EN_GPIO, 1);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    esp_err_t err = i2s_channel_enable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "beep enable failed: %s", esp_err_to_name(err));
+        audio_amp_shutdown();
+        return;
+    }
     size_t written = 0;
-    esp_err_t err = i2s_channel_write(s_tx, samples, sizeof(samples), &written,
-                                      pdMS_TO_TICKS(1000));
+    err = i2s_channel_write(s_tx, samples, sizeof(samples), &written,
+                            pdMS_TO_TICKS(1000));
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "beep write failed: %s", esp_err_to_name(err));
     }
+    // Let the short chime drain, then stop the clock so the amplifier cannot
+    // amplify an underrun.
+    vTaskDelay(pdMS_TO_TICKS(250));
+    err = i2s_channel_disable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "beep disable failed: %s", esp_err_to_name(err));
+    }
+    audio_amp_shutdown();
 }
 
 static void mic_task(void *arg) {
