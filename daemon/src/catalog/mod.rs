@@ -49,6 +49,7 @@ pub struct AlbumCandidate {
 pub struct ArtistCandidate {
     pub name: String,
     pub uri: String,
+    pub popularity: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -337,7 +338,7 @@ impl SpotifyCatalog {
             .await?;
         best_by_score(
             parse_artists(&value),
-            |artist| name_score(text, &artist.name),
+            |artist| artist_score(text, artist),
             0.55,
         )
         .ok_or(CatalogError::NoResults)
@@ -441,6 +442,14 @@ fn name_score(query: &str, name: &str) -> f64 {
     } else {
         strsim::normalized_levenshtein(&query, &name)
     }
+}
+
+fn artist_score(query: &str, artist: &ArtistCandidate) -> f64 {
+    // A fuzzy name match must beat an exact match from an obscure/soundalike
+    // artist. Spotify search for the ASR-mangled "Gustavo Serati" returns both
+    // the real Gustavo Cerati and a low-popularity "Gustavo Serati" account.
+    let popularity = (artist.popularity.min(100) as f64) / 100.0;
+    0.75 * name_score(query, &artist.name) + 0.25 * popularity
 }
 
 fn track_score(query: &TrackQuery, track: &TrackCandidate) -> f64 {
@@ -581,9 +590,14 @@ fn parse_artist(value: Option<&Value>) -> Result<ArtistCandidate, CatalogError> 
         .get("uri")
         .and_then(Value::as_str)
         .ok_or_else(|| CatalogError::Parse("artist uri missing".to_owned()))?;
+    let popularity = value
+        .get("popularity")
+        .and_then(Value::as_u64)
+        .unwrap_or(0) as u32;
     Ok(ArtistCandidate {
         name: name.to_owned(),
         uri: uri.to_owned(),
+        popularity,
     })
 }
 
@@ -653,6 +667,27 @@ mod tests {
             name_score("el regresso", "el regreso")
                 > name_score("el regresso", "el regreso del condor")
         );
+    }
+
+    #[test]
+    fn prefers_popular_artist_over_soundalike() {
+        let candidates = vec![
+            ArtistCandidate {
+                name: "Gustavo Serati".to_owned(),
+                uri: "spotify:artist:fake".to_owned(),
+                popularity: 0,
+            },
+            ArtistCandidate {
+                name: "Gustavo Cerati".to_owned(),
+                uri: "spotify:artist:real".to_owned(),
+                popularity: 80,
+            },
+        ];
+        let selected = best_by_score(candidates, |artist| {
+            artist_score("Gustavo Serati", artist)
+        }, 0.55)
+        .unwrap();
+        assert_eq!(selected.name, "Gustavo Cerati");
     }
 
     #[test]

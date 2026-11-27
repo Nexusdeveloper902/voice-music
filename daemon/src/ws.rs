@@ -539,11 +539,14 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
                 // track matches, treat the text as an artist context.
                 match state.catalog.search_artist(&query.title).await {
                     Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
-                        Ok(()) => Ok(Feedback {
-                            state: "playing".to_owned(),
-                            text: Some(artist.name),
-                            code: None,
-                            retryable: None,
+                        Ok(()) => Ok(match state.player.state().await {
+                            Ok(playback) => playback_feedback(&playback),
+                            Err(_) => Feedback {
+                                state: "sent".to_owned(),
+                                text: Some(artist.name),
+                                code: None,
+                                retryable: None,
+                            },
                         }),
                         Err(err) => Ok(catalog_feedback(&err)),
                     },
