@@ -25,6 +25,7 @@ static int64_t s_press_us;
 static int64_t s_release_us;
 
 static volatile bool s_utterance_active;
+static bool s_session_open;
 static uint32_t s_utterance_id;
 static uint32_t s_sequence;
 static uint32_t s_sample_offset;
@@ -54,10 +55,15 @@ static void feedback_cb(const char *state, const char *text) {
     const char *body = text;
     if (strcmp(title, "ready") == 0) {
         body = "Hold BOOT and speak";
+        s_session_open = true;
+        s_sequence = 0;
+        s_sample_offset = 0;
     } else if (strcmp(title, "connecting") == 0) {
+        s_session_open = false;
         body = "Handshake";
     } else if (strcmp(title, "offline") == 0) {
         body = "Reconnecting";
+        s_session_open = false;
     } else if (strcmp(title, "thinking") == 0) {
         body = "Transcribing";
     } else if (strcmp(title, "tts") == 0) {
@@ -72,9 +78,14 @@ static void start_utterance(void) {
         ui_set("offline", "Daemon not ready");
         return;
     }
+    if (!s_session_open) {
+        // The daemon's audio tracker is monotonic for the life of the WS
+        // session; only a new handshake resets sequence and sample offset.
+        s_sequence = 0;
+        s_sample_offset = 0;
+        s_session_open = true;
+    }
     s_utterance_id++;
-    s_sequence = 0;
-    s_sample_offset = 0;
     s_utterance_start_us = esp_timer_get_time();
     s_tap_count = 0;
 
