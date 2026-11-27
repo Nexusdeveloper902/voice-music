@@ -15,7 +15,7 @@ Working in `daemon/`:
 - Soloist WebSocket client for state, play/pause, next/previous, volume, seek, and `activate`.
 - Playback controller for BOOT `play_pause_or_last`, persisted last context, mute/unmute restore, and state confirmation.
 - ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks.
-- 45 unit tests and 3 integration tests passing.
+- 46 unit tests and 3 integration tests passing.
 
 Verified locally:
 

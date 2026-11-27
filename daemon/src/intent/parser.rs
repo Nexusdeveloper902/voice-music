@@ -273,8 +273,14 @@ fn clean(input: &str) -> &str {
     let mut text = input.trim().trim_end_matches(['.', '!', '?', ';']).trim();
     for prefix in [
         "hey real quick, ",
+        "hey real quick. ",
+        "hey real quick! ",
+        "hey real quick: ",
         "hey real quick ",
         "hey, real quick, ",
+        "hey, real quick. ",
+        "hey, real quick! ",
+        "hey, real quick: ",
         "hey, real quick ",
         "please ",
         "can you ",
@@ -545,6 +551,11 @@ mod tests {
                 }
             }
         );
+    }
+
+    #[test]
+    fn strips_wake_word_with_period() {
+        assert_eq!(command("Hey, real quick. Pause."), Command::Pause);
     }
 
     #[test]
