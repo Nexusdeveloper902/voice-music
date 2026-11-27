@@ -27,9 +27,15 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(config: Config, psk: Vec<u8>) -> Result<Arc<Self>> {
-        let asr: Arc<dyn AsrEngine> = if config.asr.server_url.is_empty() {
+        let mode = std::env::var("VOICEMUSIC_ASR_MODE").unwrap_or_default();
+        let asr: Arc<dyn AsrEngine> = if mode == "ondemand" {
+            tracing::info!("ASR mode: on-demand CLI (model unloaded after each request)");
+            Arc::new(WhisperCliAsr::from_config(&config.asr))
+        } else if config.asr.server_url.is_empty() {
+            tracing::info!("ASR mode: CLI (no warm server configured)");
             Arc::new(WhisperCliAsr::from_config(&config.asr))
         } else {
+            tracing::info!(url = %config.asr.server_url, "ASR mode: warm server");
             Arc::new(WhisperServerAsr::from_config(&config.asr))
         };
         Self::new_with_asr(config, psk, asr)

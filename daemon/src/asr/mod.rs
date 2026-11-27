@@ -41,6 +41,7 @@ pub struct WhisperCliAsr {
     model: String,
     threads: u32,
     language: String,
+    prompt: String,
     use_gpu: bool,
     timeout: Duration,
 }
@@ -54,21 +55,31 @@ impl WhisperCliAsr {
         } else {
             config.command.clone()
         };
+        let model = std::env::var("VOICEMUSIC_ASR_MODEL")
+            .ok()
+            .filter(|value| !value.is_empty())
+            .or_else(|| {
+                if config.model_path.is_empty() {
+                    None
+                } else {
+                    Some(
+                        expand_home(&config.model_path)
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
+                }
+            })
+            .unwrap_or_default();
         Self {
             command,
-            model: if config.model_path.is_empty() {
-                String::new()
-            } else {
-                expand_home(&config.model_path)
-                    .to_string_lossy()
-                    .into_owned()
-            },
+            model,
             threads: config.threads.max(1),
             language: if config.language.is_empty() {
                 "en".to_owned()
             } else {
                 config.language.clone()
             },
+            prompt: config.prompt.clone(),
             use_gpu: config.use_gpu,
             timeout: Duration::from_millis(config.timeout_ms.max(1_000)),
         }
@@ -86,6 +97,7 @@ impl WhisperCliAsr {
             model: model.into(),
             threads: threads.max(1),
             language: language.into(),
+            prompt: String::new(),
             use_gpu,
             timeout: Duration::from_secs(60),
         }
@@ -141,6 +153,9 @@ impl AsrEngine for WhisperCliAsr {
             .arg(&out_path)
             .arg("-np")
             .arg("-nt");
+        if !self.prompt.is_empty() {
+            command.arg("--prompt").arg(&self.prompt);
+        }
         if !self.use_gpu {
             command.arg("-ng");
         }

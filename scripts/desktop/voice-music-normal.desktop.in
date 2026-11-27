@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Music: Normal Operation
+Comment=Start the warm ASR model and return the daemon to normal operation
+Exec=@ROOT@/scripts/voice-music-mode.sh normal
+TryExec=@ROOT@/scripts/voice-music-mode.sh
+Icon=audio-card
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Player;

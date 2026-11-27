@@ -57,6 +57,28 @@ The default config is `~/.config/voice-music/config.toml`; the PSK is read from
 `~/.config/voice-music/psk` (mode 0600). The daemon listens on `0.0.0.0:8765`
 only on a trusted LAN; set `daemon.bind` accordingly.
 
+### Model resource modes
+
+Two desktop entries are installed/refreshed with:
+
+```bash
+scripts/install-desktop-entries.sh
+```
+
+- **Voice Music: Normal Operation** starts the warm q5_0 whisper-server and the
+  daemon pointed at it. The model stays resident for low command latency.
+- **Voice Music: Offload Models** stops the warm server and starts the daemon in
+  on-demand mode. No ASR model is resident; each request runs `whisper-cli`
+  against the q5_0 model and the process exits immediately afterward.
+
+Both entries call `scripts/voice-music-mode.sh`, which is serialized with
+`flock`, verifies the listener, and is idempotent: clicking the current mode
+twice does not restart anything. Mode state and logs live in
+`~/.local/state/voice-music/`.
+
+The on-demand path currently covers ASR. TTS/LLM processes are not implemented
+yet; when they are, their lifecycle should use the same mode switch.
+
 ### Build and flash the firmware
 
 ```bash

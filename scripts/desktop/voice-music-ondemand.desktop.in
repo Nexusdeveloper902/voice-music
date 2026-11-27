@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Voice Music: Offload Models
+Comment=Stop the warm ASR model; load it only for a request and unload it immediately afterward
+Exec=@ROOT@/scripts/voice-music-mode.sh ondemand
+TryExec=@ROOT@/scripts/voice-music-mode.sh
+Icon=media-playback-stop
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Player;
