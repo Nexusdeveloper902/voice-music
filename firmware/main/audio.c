@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "board_xh_s3e_ai.h"
 #include "driver/i2s_std.h"
@@ -18,6 +19,22 @@ static i2s_chan_handle_t s_tx = NULL;
 static volatile bool s_streaming;
 static bool s_amp_ready;
 static audio_frame_cb_t s_frame_cb;
+static audio_vad_cb_t s_vad_cb;
+
+#define FRAME_SAMPLES 320
+#define PREROLL_FRAMES 25 // 500 ms
+#define VAD_ON_RMS 700
+#define VAD_OFF_RMS 450
+#define VAD_ON_FRAMES 3
+#define VAD_OFF_FRAMES 35
+
+static int16_t s_preroll[PREROLL_FRAMES][FRAME_SAMPLES];
+static volatile int s_preroll_head;
+static volatile int s_preroll_count;
+static volatile bool s_preroll_pending;
+static volatile bool s_vad_speech;
+static int s_vad_speech_frames;
+static int s_vad_silence_frames;
 
 // The stock board codec uses 32-bit I2S slots even though the application
 // samples are s16. The microphone data is left-aligned; shift it down before
@@ -200,6 +217,7 @@ static void mic_task(void *arg) {
         // The codec has a large DC offset. Remove the per-frame mean before
         // sending to ASR; speech stays centered and the ASR input is cleaner.
         const int16_t dc = samples > 0 ? (int16_t)(frame_sum / samples) : 0;
+        int64_t frame_sq = 0;
         for (int i = 0; i < samples; i++) {
             int sample = (int)frame16[i] - dc;
             if (sample > INT16_MAX) {
@@ -208,6 +226,7 @@ static void mic_task(void *arg) {
                 sample = INT16_MIN;
             }
             frame16[i] = (int16_t)sample;
+            frame_sq += (int64_t)sample * sample;
             sum += sample;
             sum_sq += (int32_t)sample * sample;
             if (sample < min_sample) {
@@ -218,9 +237,67 @@ static void mic_task(void *arg) {
             }
             count++;
         }
+        const int frame_rms =
+            samples > 0 ? (int)sqrt((double)frame_sq / samples) : 0;
+
+        // Keep a rolling half-second of audio. A PTT press or a wake-word
+        // detection can then prepend the audio that preceded the trigger.
+        {
+            const int slot = s_preroll_head;
+            const int copy = samples < FRAME_SAMPLES ? samples : FRAME_SAMPLES;
+            memcpy(s_preroll[slot], frame16, (size_t)copy * sizeof(int16_t));
+            if (copy < FRAME_SAMPLES) {
+                memset(s_preroll[slot] + copy, 0,
+                       (size_t)(FRAME_SAMPLES - copy) * sizeof(int16_t));
+            }
+            s_preroll_head = (slot + 1) % PREROLL_FRAMES;
+            if (s_preroll_count < PREROLL_FRAMES) {
+                s_preroll_count++;
+            }
+        }
+
+        // Simple energy VAD. It is intentionally conservative; the wake-word
+        // path will use the same state to close an utterance after silence.
+        if (!s_vad_speech) {
+            if (frame_rms >= VAD_ON_RMS) {
+                if (++s_vad_speech_frames >= VAD_ON_FRAMES) {
+                    s_vad_speech = true;
+                    s_vad_silence_frames = 0;
+                    if (s_vad_cb != NULL) {
+                        s_vad_cb(true);
+                    }
+                }
+            } else {
+                s_vad_speech_frames = 0;
+            }
+        } else {
+            if (frame_rms < VAD_OFF_RMS) {
+                if (++s_vad_silence_frames >= VAD_OFF_FRAMES) {
+                    s_vad_speech = false;
+                    s_vad_speech_frames = 0;
+                    if (s_vad_cb != NULL) {
+                        s_vad_cb(false);
+                    }
+                }
+            } else {
+                s_vad_silence_frames = 0;
+            }
+        }
 
         if (s_streaming && s_frame_cb != NULL && samples > 0) {
-            s_frame_cb(frame16, (size_t)samples);
+            if (s_preroll_pending) {
+                s_preroll_pending = false;
+                const int total = s_preroll_count;
+                const int start =
+                    (s_preroll_head - total + PREROLL_FRAMES) % PREROLL_FRAMES;
+                for (int i = 0; i < total; i++) {
+                    const int index = (start + i) % PREROLL_FRAMES;
+                    s_frame_cb(s_preroll[index], FRAME_SAMPLES,
+                               AUDIO_FRAME_FLAG_PREROLL);
+                }
+            } else {
+                s_frame_cb(frame16, (size_t)samples, 0);
+            }
         }
 
         frames++;
@@ -247,6 +324,23 @@ void audio_set_frame_callback(audio_frame_cb_t callback) {
     s_frame_cb = callback;
 }
 
-void audio_set_streaming(bool enabled) { s_streaming = enabled; }
+void audio_set_vad_callback(audio_vad_cb_t callback) {
+    s_vad_cb = callback;
+}
+
+void audio_set_streaming(bool enabled) {
+    if (enabled && !s_streaming) {
+        s_preroll_pending = true;
+    } else if (!enabled) {
+        s_preroll_pending = false;
+    }
+    s_streaming = enabled;
+}
 
 bool audio_is_streaming(void) { return s_streaming; }
+
+uint32_t audio_preroll_ms(void) {
+    return (uint32_t)PREROLL_FRAMES * 20;
+}
+
+bool audio_vad_speech(void) { return s_vad_speech; }

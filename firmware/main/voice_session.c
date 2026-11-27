@@ -90,7 +90,8 @@ static void start_utterance(void) {
     s_tap_count = 0;
 
     if (ws_client_send_session_start("ptt") != ESP_OK ||
-        ws_client_send_utterance_start(s_utterance_id, 0, 0) != ESP_OK) {
+        ws_client_send_utterance_start(s_utterance_id, audio_preroll_ms(), 0) !=
+            ESP_OK) {
         ESP_LOGE(TAG, "failed to start utterance");
         ui_set("error", "Send failed");
         return;
@@ -120,17 +121,22 @@ static void end_utterance(const char *reason) {
     ui_set("thinking", "Transcribing");
 }
 
-static void audio_frame_cb(const int16_t *samples, size_t count) {
+static void audio_frame_cb(const int16_t *samples, size_t count,
+                           uint16_t flags) {
     if (!s_utterance_active || count == 0) {
         return;
     }
-    if (ws_client_send_audio(samples, count, s_sequence, s_sample_offset) ==
-        ESP_OK) {
+    if (ws_client_send_audio(samples, count, s_sequence, s_sample_offset,
+                             flags) == ESP_OK) {
         s_sequence++;
         s_sample_offset += (uint32_t)count;
     } else {
         ESP_LOGW(TAG, "audio send failed; keeping sequence");
     }
+}
+
+static void vad_cb(bool speech) {
+    ESP_LOGI(TAG, "VAD %s", speech ? "speech" : "silence");
 }
 
 static void button_cb(int id, bool pressed) {
@@ -208,6 +214,7 @@ static void voice_task(void *arg) {
 esp_err_t voice_session_start(void) {
     buttons_set_callback(button_cb);
     audio_set_frame_callback(audio_frame_cb);
+    audio_set_vad_callback(vad_cb);
     ws_client_set_feedback_callback(feedback_cb);
     if (!ws_client_ready()) {
         ui_set("connecting", "Network");

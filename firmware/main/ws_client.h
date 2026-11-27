@@ -21,4 +21,5 @@ esp_err_t ws_client_send_utterance_end(uint32_t utterance_id,
                                        uint32_t sample_offset);
 esp_err_t ws_client_send_media(const char *action);
 esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,
-                               uint32_t sequence, uint32_t sample_offset);
+                               uint32_t sequence, uint32_t sample_offset,
+                               uint16_t flags);

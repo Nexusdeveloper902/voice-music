@@ -329,7 +329,8 @@ esp_err_t ws_client_send_media(const char *action) {
 }
 
 esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,
-                               uint32_t sequence, uint32_t sample_offset) {
+                               uint32_t sequence, uint32_t sample_offset,
+                               uint16_t flags) {
     if (s_client == NULL || samples == NULL || count == 0 ||
         count > 640 / sizeof(int16_t) * 2) {
         return ESP_ERR_INVALID_ARG;
@@ -345,8 +346,8 @@ esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,
     frame[1] = 0x56;
     frame[2] = 1; // version
     frame[3] = 1; // type: mic
-    frame[4] = 0; // flags low
-    frame[5] = 0; // flags high
+    frame[4] = (uint8_t)(flags & 0xff);
+    frame[5] = (uint8_t)((flags >> 8) & 0xff);
     frame[6] = (uint8_t)(sequence & 0xff);
     frame[7] = (uint8_t)((sequence >> 8) & 0xff);
     frame[8] = (uint8_t)((sequence >> 16) & 0xff);
