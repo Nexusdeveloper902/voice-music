@@ -18,7 +18,8 @@ static const char *TAG = "voice";
 #define HOLD_TO_TALK_US 350000
 #define TAP_GAP_US 500000
 #define MAX_UTTERANCE_US 25000000
-#define WAKE_MAX_US 6000000
+#define WAKE_MAX_US 8000000
+#define WAKE_COMMAND_GRACE_US 2000000
 
 static volatile bool s_boot_down;
 static volatile bool s_release_pending;
@@ -153,7 +154,12 @@ static void vad_cb(bool speech) {
     ESP_LOGI(TAG, "VAD %s", speech ? "speech" : "silence");
     if (!speech) {
         if (s_wake_mode && s_utterance_active && s_wake_speech_seen) {
-            s_vad_end_pending = true;
+            // People naturally pause between "Hey, real quick" and the
+            // command. Do not close the utterance during that gap.
+            if (esp_timer_get_time() - s_utterance_start_us >=
+                WAKE_COMMAND_GRACE_US) {
+                s_vad_end_pending = true;
+            }
         }
     } else {
         s_wake_speech_seen = true;

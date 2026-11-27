@@ -14,7 +14,8 @@ pub struct Parser;
 
 impl Parser {
     pub fn parse(input: &str) -> ParseResult {
-        let text = clean(input);
+        let cleaned = clean(input);
+        let text = cleaned.as_str();
         let lower = text.to_ascii_lowercase();
         let p = &*PATTERNS;
 
@@ -269,29 +270,63 @@ fn result(command: Command, confidence: f32) -> ParseResult {
     }
 }
 
-fn clean(input: &str) -> &str {
-    let mut text = input.trim().trim_end_matches(['.', '!', '?', ';']).trim();
-    for prefix in [
-        "hey real quick, ",
-        "hey real quick. ",
-        "hey real quick! ",
-        "hey real quick: ",
-        "hey real quick ",
-        "hey, real quick, ",
-        "hey, real quick. ",
-        "hey, real quick! ",
-        "hey, real quick: ",
-        "hey, real quick ",
-        "please ",
-        "can you ",
-        "could you ",
-        "would you ",
-        "i want to ",
-    ] {
+fn clean(input: &str) -> String {
+    let mut text = input
+        .trim()
+        .trim_end_matches(['.', '!', '?', ';'])
+        .trim()
+        .to_owned();
+
+    // Whisper sometimes annotates non-speech at the end ("*Sounds of music*").
+    // These annotations are not part of a track/artist query.
+    while let Some(start) = text.find('*') {
+        let Some(rel_end) = text[start + 1..].find('*') else {
+            break;
+        };
+        text.replace_range(start..start + 1 + rel_end + 1, "");
+        text = text
+            .trim()
+            .trim_end_matches(['.', '!', '?', ';'])
+            .trim()
+            .to_owned();
+    }
+
+    loop {
         let lower = text.to_ascii_lowercase();
-        if lower.starts_with(prefix) {
-            text = text[prefix.len()..].trim();
-        }
+        let prefix = [
+            "hey real quick, ",
+            "hey real quick. ",
+            "hey real quick! ",
+            "hey real quick: ",
+            "hey real quick ",
+            "hey, real quick, ",
+            "hey, real quick. ",
+            "hey, real quick! ",
+            "hey, real quick: ",
+            "hey, real quick ",
+            "here real quick, ",
+            "here real quick. ",
+            "here real quick ",
+            "real quick, ",
+            "real quick. ",
+            "real quick ",
+            "quick ",
+            "please ",
+            "can you ",
+            "could you ",
+            "would you ",
+            "i want to ",
+        ]
+        .into_iter()
+        .find(|prefix| lower.starts_with(prefix));
+        let Some(prefix) = prefix else {
+            break;
+        };
+        text = text[prefix.len()..]
+            .trim()
+            .trim_end_matches(['.', '!', '?', ';'])
+            .trim()
+            .to_owned();
     }
     text
 }
@@ -559,6 +594,30 @@ mod tests {
                 query: TrackQuery {
                     title: "The Rumbling".to_owned(),
                     artist: Some("SiM".to_owned()),
+                    album: None,
+                }
+            }
+        );
+    }
+
+    #[test]
+    fn strips_misheard_wake_word_and_filler() {
+        assert_eq!(
+            command("quick can you play without me"),
+            Command::PlayTrack {
+                query: TrackQuery {
+                    title: "without me".to_owned(),
+                    artist: None,
+                    album: None,
+                }
+            }
+        );
+        assert_eq!(
+            command("Here real quick, can you play without me?"),
+            Command::PlayTrack {
+                query: TrackQuery {
+                    title: "without me".to_owned(),
+                    artist: None,
                     album: None,
                 }
             }
