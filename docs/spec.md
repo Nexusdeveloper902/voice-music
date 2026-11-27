@@ -627,7 +627,7 @@ default_playlist_uri = ""      # optional fallback for one-tap when no last cont
 unmute_default_percent = 30    # used only if the previous volume is unknown
 
 [spotify]
-soloist_ws = "ws://127.0.0.1:9090"
+soloist_ws = "ws://127.0.0.1:9091"
 market = "US"
 explicit = false
 
@@ -1181,6 +1181,7 @@ If Soloist fails a critical capability, the fallback is:
 
 - `soloist --version` includes the build timestamp; the update checker parses it and warns at 75 days, 85 days, and 89 days.
 - On exit code 10, the daemon reports "Spotify Soloist build expired; update required" on the OLED and in logs.
+- Store the API key with `soloist setup-api-key`; never pass it via `-k`, because process arguments are visible in `ps`.
 - Do not redistribute Soloist binaries; download from Spotify's official page with the user's key.
 - A systemd timer can notify; automatic download is optional and must respect Spotify's terms.
 

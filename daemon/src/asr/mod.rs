@@ -45,12 +45,15 @@ pub struct WhisperCliAsr {
 
 impl WhisperCliAsr {
     pub fn from_config(config: &AsrConfig) -> Self {
+        let command = if config.command.is_empty() {
+            "whisper-cli".to_owned()
+        } else if config.command.contains("~/") {
+            expand_home(&config.command).to_string_lossy().into_owned()
+        } else {
+            config.command.clone()
+        };
         Self {
-            command: if config.command.is_empty() {
-                "whisper-cli".to_owned()
-            } else {
-                config.command.clone()
-            },
+            command,
             model: if config.model_path.is_empty() {
                 String::new()
             } else {
@@ -112,7 +115,7 @@ impl AsrEngine for WhisperCliAsr {
 
         let base = std::env::temp_dir().join(format!("voicemusic-asr-{}", Uuid::new_v4().simple()));
         let wav_path = base.with_extension("wav");
-        let out_path = base.with_extension("out");
+        let out_path = base.clone();
         let text_path = base.with_extension("txt");
 
         let wav = wav_bytes(pcm, sample_rate)

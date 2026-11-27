@@ -41,6 +41,7 @@ async fn handshake_and_control_flow() {
     config.daemon.allow_any_device = false;
     config.daemon.device_allowlist = vec!["test-device".to_owned()];
     config.daemon.max_sessions = 1;
+    config.spotify.soloist_ws = "ws://127.0.0.1:1".to_owned();
     config.validate().unwrap();
 
     let state = AppState::new(config, b"test-psk".to_vec()).unwrap();
@@ -141,6 +142,7 @@ async fn rejects_bad_hmac() {
     let mut config = Config::default();
     config.daemon.device_allowlist = vec!["test-device".to_owned()];
     config.daemon.max_sessions = 1;
+    config.spotify.soloist_ws = "ws://127.0.0.1:1".to_owned();
     config.validate().unwrap();
 
     let state = AppState::new(config, b"test-psk".to_vec()).unwrap();

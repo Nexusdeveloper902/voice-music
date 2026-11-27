@@ -21,22 +21,26 @@ Verified locally:
 
 - `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT. Large-v3-turbo took ~3.33 s plus ~2.2 s load on the same clip; this supports keeping Small warm, not a corpus result.
 - `ggml-large-v3-turbo.bin` downloaded for the corpus benchmark.
-- Spotify Soloist 1.4.0.23 installed. Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs an API key.
+- Spotify Soloist 1.4.0.23 installed and running its WS on `127.0.0.1:9091` (port 9090 is Cockpit). Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs Spotify Connect login.
 
-Not implemented yet: firmware, real-device ASR validation, catalog search/Web API, TTS audio, semantic router, systemd units. See [`docs/spec.md`](docs/spec.md) for the full design.
+Board bring-up is also flashed: ESP-IDF v5.5.6, SSD1306 OLED, NS4168 speaker path, I2S microphone, BOOT/Vol+/Vol− inputs, 8 MB PSRAM. The first audio pass uses the stock 32-bit I2S slot format and reports ~1.5–2.5k AC RMS in a quiet room. The boot beep and OLED pattern are implemented; visual/audible confirmation is still a user check.
+
+Not implemented yet: Wi-Fi/WebSocket firmware, real-device ASR streaming, catalog search/Web API, TTS audio, semantic router, systemd units. See [`docs/spec.md`](docs/spec.md) for the full design.
 
 ### Run the daemon
 
 ```bash
-cd daemon
-cp config.example.toml ~/.config/voice-music/config.toml
-# Edit device_allowlist and the whisper model path.
-export VOICEMUSIC_PSK='a-long-random-secret'
-cargo run -- --check --config ~/.config/voice-music/config.toml
-cargo run -- --config ~/.config/voice-music/config.toml
+# Soloist reads its API key from its data dir; never pass it on the command line.
+scripts/run-soloist.sh
+
+# In another terminal:
+scripts/run-daemon.sh --check
+scripts/run-daemon.sh
 ```
 
-The daemon listens on `127.0.0.1:8765` by default; set `daemon.bind = "0.0.0.0:8765"` only on a trusted LAN.
+The default config is `~/.config/voice-music/config.toml`; the PSK is read from
+`~/.config/voice-music/psk` (mode 0600). The daemon listens on `0.0.0.0:8765`
+only on a trusted LAN; set `daemon.bind` accordingly.
 
 ## Hardware
 

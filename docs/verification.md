@@ -26,6 +26,7 @@ Legend:
 | `llama.cpp` is built with HIP and sees the GPU | [V] | `ldd llama-cli` → `libggml-hip`, `libhipblas`, `librocblas`; `llama-cli --list-devices` → `ROCm0`, 16,304 MiB total, 16,206 MiB free |
 | Vulkan runtime is present via Mesa/RADV | [V] | `mesa 26.3.1`, `vulkan-radeon`, `vulkan-icd-loader`; `vulkaninfo` is not installed |
 | Audio server is PipeWire 1.6.11 with WirePlumber and EasyEffects | [V] | `pactl info`, `wpctl status`, systemd user units |
+| TCP 9090 is occupied (Cockpit web console); Soloist uses 9091 locally | [V] | `ss -ltnp`, `/run/cockpit`; config default is 9091 |
 | Default sink is the Ryzen analog stereo; HDMI sink is the LS32AG55x monitor | [V] | `wpctl status`, `aplay -l` |
 | Firefox is routed through the EasyEffects sink | [V] | `wpctl status` stream graph |
 | Rust 1.95.0 and Cargo 1.95.0 are installed | [V] | `rustc --version`, `cargo --version` |
@@ -38,7 +39,14 @@ Legend:
 | Large-v3-turbo smoke test: 11 s JFK audio, ~3.33 s inference + ~2.2 s load | [V] | `whisper-cli -m models/ggml-large-v3-turbo.bin ...`; not a corpus result |
 | `ggml-small.bin` and `ggml-large-v3-turbo.bin` are downloaded | [V] | `~/src/whisper.cpp/models/` |
 | Spotify Soloist 1.4.0.23 x86_64 is installed at `~/apps/soloist/soloist` | [V] | `soloist --version` |
-| ESP-IDF is not installed / not on `PATH` | [V] | `IDF_PATH` unset, `idf.py` not found |
+| Soloist WS runs on `127.0.0.1:9091`; API key stored with `setup-api-key` | [V] | `soloist ctl status`; no key in `ps` |
+| Live daemon handshake/ping/session end work against the running daemon | [V] | Python WS client with the provisioned PSK |
+| `media next` returns `spotify_not_logged_in` until Soloist is logged in | [V] | Live daemon test; no false playback claim |
+| ESP-IDF v5.5.6 is installed at `~/esp/esp-idf` | [V] | `install.sh esp32s3`; build/flash of the bring-up app |
+| Bring-up firmware builds and flashes to `/dev/ttyACM0` | [V] | `idf.py build`; app 0x43cd0 bytes; 16 MB flash detected |
+| Bring-up initializes SSD1306, buttons, I2S mic/speaker, 8 MB PSRAM | [V] | Serial log: `SSD1306 initialized`, `buttons initialized`, `I2S mic and speaker initialized`, PSRAM test OK |
+| Mic produces live samples with ~1.5–2.5k AC RMS in the quiet room | [V] | Repeated `mic dc=... ac_rms=...` logs; speech check pending |
+| Boot beep is audible and OLED pattern is visible | [U] | Code executed; needs user confirmation |
 | Existing AI assets: `llama.cpp` build, 27B ternary Bonsai GGUF, OpenWhispr Whisper base (142 MB) and Gemma-4-E2B GGUF | [V] | `~/llama.cpp/build/bin`, `~/models/bonsai2.5-27b`, `~/.cache/openwhispr` |
 | Project directory `~/Documents/voice-music` exists and was empty before this work | [V] | `ls -la` |
 

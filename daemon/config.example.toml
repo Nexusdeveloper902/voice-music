@@ -73,7 +73,7 @@ default_playlist_uri = ""
 unmute_default_percent = 30
 
 [spotify]
-soloist_ws = "ws://127.0.0.1:9090"
+soloist_ws = "ws://127.0.0.1:9091"
 market = "US"
 explicit = false
 

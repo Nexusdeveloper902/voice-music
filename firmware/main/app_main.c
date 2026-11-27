@@ -1,0 +1,59 @@
+#include "audio.h"
+#include "board_xh_s3e_ai.h"
+#include "buttons.h"
+#include "esp_chip_info.h"
+#include "esp_err.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "nvs_flash.h"
+#include "oled.h"
+
+static const char *TAG = "app";
+
+void app_main(void) {
+    esp_log_level_set("*", ESP_LOG_INFO);
+
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+
+    esp_chip_info_t chip;
+    esp_chip_info(&chip);
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    ESP_LOGI(TAG, "voice-music bring-up: %s, %d core(s), MAC %02x:%02x:%02x:%02x:%02x:%02x",
+             CONFIG_IDF_TARGET, chip.cores, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    ESP_LOGI(TAG, "internal heap=%u, PSRAM free=%u",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+
+    err = oled_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "OLED init failed: %s", esp_err_to_name(err));
+    } else {
+        oled_boot_screen();
+    }
+
+    ESP_ERROR_CHECK(buttons_init());
+    buttons_start();
+
+    err = audio_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "audio init failed: %s", esp_err_to_name(err));
+    } else {
+        audio_play_beep();
+        audio_start_mic_task();
+    }
+
+    ESP_LOGI(TAG, "bring-up ready: speak near the board and watch mic RMS logs");
+    while (true) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}

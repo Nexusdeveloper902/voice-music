@@ -334,7 +334,7 @@ pub struct SpotifyConfig {
 impl Default for SpotifyConfig {
     fn default() -> Self {
         Self {
-            soloist_ws: "ws://127.0.0.1:9090".to_owned(),
+            soloist_ws: "ws://127.0.0.1:9091".to_owned(),
             market: "US".to_owned(),
             explicit: false,
         }
