@@ -131,8 +131,13 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 | Soloist requires a Spotify for Developers account and an API key; the account creating the key must have Premium | [V] | Soloist docs |
 | Soloist builds expire 90 days after build date; expired builds exit with code 10 | [V] | Soloist docs |
 | Soloist's WebSocket API has no built-in authentication, authorization, TLS, Origin validation, or exposure policy | [V] | Soloist docs |
-| Soloist WS `play` accepts an optional playable URI (track, album, playlist, or episode) | [V] docs; [U] runtime | Official WS reference; live test pending API key |
-| Soloist WS `activate` can make the local device the active Connect device | [V] docs; [U] runtime | Official WS reference; live test pending API key |
+| Soloist WS `play` accepts an optional playable URI (track, album, playlist, or episode) | [V] | Official reference; live `play` of a playlist context worked |
+| Soloist WS `activate` can make the local device the active Connect device | [V] | Live `ctl deactivate` then daemon `TransferHere` returned active |
+| Soloist logs in and becomes the active Connect device | [V] | `soloist ctl status`: logged in yes, active yes |
+| Daemon BOOT media play/pause and next/previous drive Soloist | [V] | Live WS media actions; state confirmed after each |
+| Soloist WS `add_to_queue` works | [V] | Live add; `queue` shows the track |
+| Voice “move playback here” activates Soloist | [V] | flite → ASR “Move play back here” → parser → `TransferHere` → active |
+| Soloist idle RSS ~53 MB, CPU ~0.2% | [V] | `ps` after login |
 | Soloist follows the PipeWire default sink automatically when it changes | [U] | Must test; likely needs a stream move/restart |
 | Spotifast is a real Rust/egui Spotify client, v0.17.2, MIT, 100–250 MB, local playback via librespot or Soloist, `playerctl --player=spotifast` | [V] | `github.com/crmne/spotifast`, `spotifast.rocks` |
 | Spotifast is a GUI app, not a headless daemon | [V] | Project docs |

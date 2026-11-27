@@ -246,7 +246,7 @@ impl PlaybackController {
         &self,
         predicate: impl Fn(&PlaybackState) -> bool,
     ) -> Result<(), ControllerError> {
-        for attempt in 0..5 {
+        for attempt in 0..10 {
             let state = self.state().await?;
             if predicate(&state) {
                 return Ok(());
@@ -258,7 +258,7 @@ impl PlaybackController {
     }
 
     async fn wait_for_volume(&self, expected: u8) -> Result<(), ControllerError> {
-        for attempt in 0..5 {
+        for attempt in 0..10 {
             let state = self.state().await?;
             if state.volume == expected {
                 return Ok(());
@@ -275,7 +275,7 @@ impl PlaybackController {
     }
 
     async fn wait_for_position(&self, expected: u64) -> Result<(), ControllerError> {
-        for attempt in 0..5 {
+        for attempt in 0..10 {
             let state = self.state().await?;
             if state.position_ms.abs_diff(expected) <= 1_000 {
                 return Ok(());
@@ -292,7 +292,7 @@ impl PlaybackController {
     }
 
     async fn wait_for_active(&self) -> Result<(), ControllerError> {
-        for attempt in 0..5 {
+        for attempt in 0..20 {
             let state = self.state().await?;
             if state.is_active {
                 return Ok(());

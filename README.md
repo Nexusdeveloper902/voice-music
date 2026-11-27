@@ -16,6 +16,7 @@ Working in `daemon/`:
 - Playback controller for BOOT `play_pause_or_last`, persisted last context, mute/unmute restore, and state confirmation.
 - ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks. A live synthetic-speech test (`flite` → daemon → Whisper → parser → `config.set`) is also verified.
 - 46 unit tests and 3 integration tests passing.
+- Live Soloist verification: logged in/active, play/pause, next/previous, playlist-context playback, queue add, and voice “move playback here” → `activate`. Idle RSS ~53 MB, CPU ~0.2%.
 
 Verified locally:
 

@@ -388,7 +388,7 @@ impl Patterns {
             ),
             clear_queue: r(r"^(?i:clear) (?:(?i:the) )?(?i:queue)$"),
             transfer: r(
-                r"^(?:(?i:move) (?i:playback) (?i:here)|(?i:play) (?i:on the) (?i:pc)|(?i:transfer) (?:(?i:playback) )?(?i:here))$",
+                r"^(?:(?i:move|bring|transfer) (?:(?i:the )?(?i:playback|play) )?(?i:back )?(?i:here)|(?i:play) (?i:on) (?:(?i:the) )?(?i:pc))$",
             ),
             play_some: r(r"^(?i:play) (?:(?i:some) )?(?i:music)$|^(?i:play) (?i:something)$"),
             play_generic: r(r"^(?:(?i:play)|(?i:put on)) (.+)$"),
@@ -498,6 +498,8 @@ mod tests {
         );
         assert_eq!(command("clear the queue"), Command::ClearQueue);
         assert_eq!(command("Move playback here"), Command::TransferHere);
+        assert_eq!(command("Move play back here"), Command::TransferHere);
+        assert_eq!(command("Bring playback here"), Command::TransferHere);
     }
 
     #[test]
