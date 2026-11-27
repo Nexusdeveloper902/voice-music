@@ -34,6 +34,7 @@ fallback_model = "small-q5_1"
 escalation_model = "large-v3-turbo-q5_0"
 threads = 4
 language = "en"
+prompt = "Play some Andrés Calamaro. Play some Soda Stereo. Play some Gustavo Cerati. Play some Red Hot Chili Peppers. Play some Nirvana. Play some Gorillaz. Play some Del The Funky Homosapien. Play some Attaque 77. Play some Maná. Play some Calle 13. Play some Residente. Play some La Mosca. Play some Fito Paez. Play some Hombres G. Play some Eminem. Play some Panic! At The Disco. Play some Akapellah. Play some Pirlo. Play some Coolio. Play some L.V.."
 use_gpu = true
 timeout_ms = 60000
 idle_unload_ms = 300000

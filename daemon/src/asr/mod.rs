@@ -226,6 +226,7 @@ fn wav_bytes(samples: &[i16], sample_rate: u32) -> Result<Vec<u8>, String> {
 pub struct WhisperServerAsr {
     url: String,
     language: String,
+    prompt: String,
     timeout: Duration,
 }
 
@@ -238,6 +239,7 @@ impl WhisperServerAsr {
             } else {
                 config.language.clone()
             },
+            prompt: config.prompt.clone(),
             timeout: Duration::from_millis(config.timeout_ms.max(1_000)),
         }
     }
@@ -246,6 +248,7 @@ impl WhisperServerAsr {
         Self {
             url: url.into(),
             language: language.into(),
+            prompt: String::new(),
             timeout: Duration::from_secs(60),
         }
     }
@@ -268,11 +271,14 @@ impl AsrEngine for WhisperServerAsr {
             .file_name("utterance.wav")
             .mime_str("audio/wav")
             .map_err(|err| AsrError::Process(err.to_string()))?;
-        let form = Form::new()
+        let mut form = Form::new()
             .part("file", part)
             .text("response_format", "json")
             .text("temperature", "0.0")
             .text("language", self.language.clone());
+        if !self.prompt.is_empty() {
+            form = form.text("prompt", self.prompt.clone());
+        }
 
         let response = reqwest::Client::new()
             .post(&self.url)

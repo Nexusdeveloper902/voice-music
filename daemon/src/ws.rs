@@ -317,7 +317,7 @@ async fn handle_text(
             if start.utterance_id.is_empty() {
                 return Err(ProtocolError::bad_message("utterance_id is empty").into());
             }
-            tracker.begin_utterance(start.utterance_id.clone());
+            tracker.begin_utterance(start.utterance_id.clone(), start.wake_offset_ms);
             debug!(
                 device_id = %lease.device_id(),
                 utterance_id = %start.utterance_id,
@@ -829,6 +829,7 @@ struct AudioTracker {
     expected_sequence: Option<u32>,
     last_sample_offset: Option<u32>,
     utterance_id: Option<String>,
+    wake_offset_samples: usize,
     pcm: Vec<i16>,
     frames: u64,
     samples: u64,
@@ -838,8 +839,9 @@ struct AudioTracker {
 const MAX_UTTERANCE_SAMPLES: usize = 16_000 * 30;
 
 impl AudioTracker {
-    fn begin_utterance(&mut self, id: impl Into<String>) {
+    fn begin_utterance(&mut self, id: impl Into<String>, wake_offset_ms: u32) {
         self.utterance_id = Some(id.into());
+        self.wake_offset_samples = wake_offset_ms as usize * 16;
         self.pcm.clear();
     }
 
@@ -874,12 +876,20 @@ impl AudioTracker {
         }
 
         if self.utterance_id.is_some() && self.pcm.len() < MAX_UTTERANCE_SAMPLES {
+            let mut payload = &frame.payload[..];
+            if self.wake_offset_samples > 0 {
+                let available = payload.len() / 2;
+                let skip = self.wake_offset_samples.min(available);
+                self.wake_offset_samples -= skip;
+                payload = &payload[skip * 2..];
+            }
+            let samples = payload.len() / 2;
             let remaining = MAX_UTTERANCE_SAMPLES - self.pcm.len();
-            let take = remaining.min(frame.payload.len() / 2);
-            for chunk in frame.payload[..take * 2].chunks_exact(2) {
+            let take = remaining.min(samples);
+            for chunk in payload[..take * 2].chunks_exact(2) {
                 self.pcm.push(i16::from_le_bytes([chunk[0], chunk[1]]));
             }
-            if take < frame.payload.len() / 2 {
+            if take < samples {
                 self.degraded = true;
             }
         } else {

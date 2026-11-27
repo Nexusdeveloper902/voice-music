@@ -100,9 +100,11 @@ static void start_utterance(const char *reason) {
     s_wake_speech_seen = audio_vad_speech();
     s_vad_end_pending = false;
     wakeword_set_enabled(false);
+    const uint32_t pre_roll_ms = audio_preroll_ms();
+    const uint32_t wake_offset_ms = s_wake_mode ? pre_roll_ms : 0;
     if (ws_client_send_session_start(reason) != ESP_OK ||
-        ws_client_send_utterance_start(s_utterance_id, audio_preroll_ms(), 0) !=
-            ESP_OK) {
+        ws_client_send_utterance_start(s_utterance_id, pre_roll_ms,
+                                       wake_offset_ms) != ESP_OK) {
         ESP_LOGE(TAG, "failed to start utterance");
         ui_set("error", "Send failed");
         return;
