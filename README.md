@@ -27,7 +27,7 @@ In `firmware/`:
 - WebSocket client to the daemon with the challenge/auth HMAC-SHA256 handshake; the daemon enforces replay protection and session limits.
 - Hold BOOT ≥350 ms to stream 20 ms PCM frames; release to send `utterance.end`. Single/double/triple BOOT taps send `play_pause_or_last`/`next`/`previous`.
 - OLED status text and feedback text, with the Adafruit 5×7 font vendored under its BSD license.
-- Builds cleanly against ESP-IDF v5.5.6 with `espressif/esp_websocket_client` 1.8.0; app image 0xef210 bytes.
+- Builds cleanly against ESP-IDF v5.5.6 with `espressif/esp_websocket_client` 1.8.0; app image 0xef250 bytes.
 
 Verified locally:
 

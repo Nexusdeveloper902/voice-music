@@ -81,7 +81,7 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | Stock firmware wake-word assets contain `wn9_alexa` only | [V] | `strings` of the backup assets partition |
 | Stock firmware connected to `wss://api.tenclass.net/xiaozhi/v1/` | [V] | Backup strings |
 | The microphone produces live samples in the bring-up firmware | [V] | `mic dc/ac_rms/min/max` logs; ~1.5–2.5k AC RMS quiet |
-| Firmware Wi-Fi/WebSocket transport builds cleanly | [V] | ESP-IDF v5.5.6; `espressif/esp_websocket_client` 1.8.0; app image 0xef210 bytes |
+| Firmware Wi-Fi/WebSocket transport builds cleanly | [V] | ESP-IDF v5.5.6; `espressif/esp_websocket_client` 1.8.0; app image 0xef250 bytes |
 | Stock NVS retains `wifi`/`ssid` and `wifi`/`password` | [V] | Backup NVS strings; firmware reads the namespace read-only |
 | Firmware NVS credential read and Wi-Fi join on hardware | [U] | Board was not connected at `/dev/ttyACM0` when the transport image was built; flash/join test pending |
 | Firmware WebSocket challenge/auth handshake on hardware | [U] | Implemented in `ws_client.c`; pending board reconnect |
