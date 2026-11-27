@@ -583,9 +583,9 @@ max_buffer_ms = 60000
 [asr]
 worker = "/usr/local/bin/voicemusic-asr"
 server_url = "http://127.0.0.1:8080/inference"   # warm whisper-server; empty = per-utterance CLI
-server_model_path = "~/.local/share/voice-music/models/ggml-large-v3-turbo.bin"
+server_model_path = "~/.local/share/voice-music/models/ggml-large-v3-turbo-q5_0.bin"
 models_dir = "~/.local/share/voice-music/models"
-warm_model = "small-q5_1"
+warm_model = "large-v3-turbo-q5_0"   # current deployment; Small CLI remains the fallback
 fallback_model = "small-q5_1"
 escalation_model = "large-v3-turbo-q5_0"
 idle_unload_ms = 300000
@@ -1041,7 +1041,7 @@ The user speaks English commands, but names may be Spanish/Japanese/Korean.
 - Metrics: WER, CER, entity recall (exact/fuzzy), intent accuracy downstream, RTF, load time, peak VRAM/RSS, p50/p95 latency.
 - Conditions: quiet/headphones, music/headphones, quiet/speakers, music/speakers, background noise.
 - Report medians and p95; include the exact model hash, backend, driver/ROCm version, and command line.
-- Gate: if Small meets entity recall and latency targets, keep it; otherwise use Large-v3-turbo or the escalation policy.
+- Gate: if Small meets entity recall and latency targets, keep it; otherwise use Large-v3-turbo or the escalation policy. The current deployment warms the pre-quantized Large-v3-turbo q5_0 because Small misheard synthetic Spanish names; q5_0 preserved the tested f16 transcripts while saving ~0.9 GB VRAM.
 
 ---
 
@@ -1053,6 +1053,7 @@ The user speaks English commands, but names may be Spanish/Japanese/Korean.
 |---|---|
 | Idle daemon RSS | ≤ 100 MB |
 | Idle total with warm Small | ≤ 300 MB (host RSS + VRAM accounting; measure both) |
+| Warm Large q5_0 (current) | ~386 MB RSS + ~2.0 GB total VRAM; accuracy/resource tradeoff |
 | Session (Small, GPU) | ~0.3–1 GB VRAM |
 | Session (Large-v3-turbo, GPU) | ~1–2 GB VRAM |
 | LLM fallback (GPU) | ~1–2 GB VRAM |
@@ -1803,6 +1804,7 @@ Resolved by the user on 2026-11-27:
 | Phone transfer | Voice “move playback here”: Soloist `activate` first, Web API transfer fallback; manual Connect also works |
 | LLM residency | GPU preferred, CPU fallback, both on demand and unloaded when idle |
 | Intent routing | Parser first; optional embedding router for no-slot command paraphrases (approved as a Phase 2 experiment); LLM fallback for slots and the long tail (ADR-009) |
+| Warm ASR | Pre-quantized Large-v3-turbo q5_0 via warm whisper-server; Small CLI fallback; measured ~0.9 s album command, ~386 MB RSS, ~2.0 GB VRAM |
 
 Still open / by phase:
 
@@ -1812,7 +1814,7 @@ Still open / by phase:
 | Soloist URI/context playback | WS reference/test | Phase 0 |
 | Web API search access in 2026 | New app rules unverified | Phase 0 |
 | ASR worker implementation | Rust `whisper-rs` vs C++ Unix-socket worker; warm `whisper-server` is the current interim path | Phase 0 |
-| Warm Large resource budget | Large server exceeds the 300 MB Small idle target; evaluate q5_0/quantization or on-demand Large | Phase 0/2 |
+| Warm Large resource budget | q5_0 measured at ~386 MB RSS / ~2.0 GB VRAM; still above the 300 MB Small idle target; decide accept, use Small warm, or unload on idle | Phase 0/2 |
 | Multi-tap window | 350 ms is an estimate; tune single/double/triple detection on the real button | Phase 1 |
 | Semantic router model/backend | MiniLM/E5-small ONNX vs a tiny char n-gram baseline; measure | Phase 2 |
 | Semantic router thresholds/memory | Calibrate confidence/margin; choose resident-if-fits vs on-demand | Phase 2 |

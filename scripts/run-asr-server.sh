@@ -2,7 +2,7 @@
 set -euo pipefail
 
 WHISPER_BIN="${WHISPER_BIN:-$HOME/src/whisper.cpp/build-hip/bin/whisper-server}"
-MODEL="${ASR_MODEL:-$HOME/src/whisper.cpp/models/ggml-large-v3-turbo.bin}"
+MODEL="${ASR_MODEL:-$HOME/src/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin}"
 HOST="${ASR_HOST:-127.0.0.1}"
 PORT="${ASR_PORT:-8080}"
 THREADS="${ASR_THREADS:-4}"

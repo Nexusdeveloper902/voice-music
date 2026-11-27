@@ -27,9 +27,9 @@ model_path = "~/src/whisper.cpp/models/ggml-small.bin"
 # Leave empty to use the per-utterance CLI adapter. Set to a warm
 # whisper-server /inference endpoint to use the persistent server adapter.
 server_url = ""
-server_model_path = "~/src/whisper.cpp/models/ggml-large-v3-turbo.bin"
+server_model_path = "~/src/whisper.cpp/models/ggml-large-v3-turbo-q5_0.bin"
 models_dir = "~/.local/share/voice-music/models"
-warm_model = "small-q5_1"
+warm_model = "large-v3-turbo-q5_0"
 fallback_model = "small-q5_1"
 escalation_model = "large-v3-turbo-q5_0"
 threads = 4
