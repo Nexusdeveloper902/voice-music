@@ -27,6 +27,8 @@ void app_main(void) {
     }
     ESP_ERROR_CHECK(err);
 
+    ESP_LOGI(TAG, "reset reason: %d", (int)esp_reset_reason());
+
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     uint8_t mac[6] = {0};

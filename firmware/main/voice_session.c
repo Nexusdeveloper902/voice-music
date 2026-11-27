@@ -213,7 +213,7 @@ esp_err_t voice_session_start(void) {
         ui_set("connecting", "Network");
     }
 
-    if (xTaskCreate(voice_task, "voice", 4096, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreate(voice_task, "voice", 6144, NULL, 5, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;

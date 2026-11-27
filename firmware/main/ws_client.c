@@ -23,6 +23,7 @@ static bool s_tts_enabled = true;
 
 static char s_rx[4096];
 static size_t s_rx_len;
+static uint8_t s_tx_frame[16 + 1280]; // protected by s_send_lock
 
 static void notify(const char *state, const char *text) {
     if (s_feedback_cb != NULL) {
@@ -334,7 +335,12 @@ esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,
         return ESP_ERR_INVALID_ARG;
     }
     const size_t payload = count * sizeof(int16_t);
-    uint8_t frame[16 + 1280];
+
+    if (s_send_lock == NULL ||
+        xSemaphoreTake(s_send_lock, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+    uint8_t *frame = s_tx_frame;
     frame[0] = 0x4d; // little-endian 0x564d
     frame[1] = 0x56;
     frame[2] = 1; // version
@@ -353,13 +359,9 @@ esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,
     frame[15] = (uint8_t)((payload >> 8) & 0xff);
     memcpy(frame + 16, samples, payload);
 
-    if (s_send_lock == NULL ||
-        xSemaphoreTake(s_send_lock, pdMS_TO_TICKS(2000)) != pdTRUE) {
-        return ESP_ERR_TIMEOUT;
-    }
     const int sent = esp_websocket_client_send_bin(
         s_client, (const char *)frame, (int)(16 + payload),
-        pdMS_TO_TICKS(2000));
+        pdMS_TO_TICKS(100));
     xSemaphoreGive(s_send_lock);
     return sent < 0 ? ESP_FAIL : ESP_OK;
 }

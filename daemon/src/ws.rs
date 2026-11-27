@@ -211,7 +211,7 @@ async fn handshake(ws: &mut Ws, state: &Arc<AppState>) -> Result<Handshake> {
         return Err(ProtocolError::auth("replayed authentication").into());
     }
 
-    let lease = state.sessions.begin(&hello.device_id)?;
+    let lease = acquire_lease(state, &hello.device_id).await?;
     let hello_ok = HelloOk {
         session_id: lease.session_id().to_owned(),
         audio: AudioParams {
@@ -225,6 +225,22 @@ async fn handshake(ws: &mut Ws, state: &Arc<AppState>) -> Result<Handshake> {
     send_json(ws, "hello_ok", serde_json::to_value(hello_ok)?).await?;
 
     Ok(Handshake { hello, lease })
+}
+
+async fn acquire_lease(state: &Arc<AppState>, device_id: &str) -> Result<SessionLease> {
+    // A device that just rebooted can reconnect before the old TCP connection
+    // is reaped. Wait briefly for that lease instead of failing the handshake.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match state.sessions.begin(device_id) {
+            Ok(lease) => return Ok(lease),
+            Err(err) if err.code == "session_exists" && Instant::now() < deadline => {
+                debug!(device_id, "waiting for stale session lease to drop");
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
 }
 
 async fn recv_control(ws: &mut Ws, timeout: Duration) -> Result<ControlMessage> {

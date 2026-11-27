@@ -240,7 +240,7 @@ static void mic_task(void *arg) {
 }
 
 void audio_start_mic_task(void) {
-    xTaskCreate(mic_task, "mic_task", 4096, NULL, 5, NULL);
+    xTaskCreate(mic_task, "mic_task", 8192, NULL, 5, NULL);
 }
 
 void audio_set_frame_callback(audio_frame_cb_t callback) {
