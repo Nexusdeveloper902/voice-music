@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{env, fs::File, io::Write, net::SocketAddr, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
@@ -329,6 +329,7 @@ async fn handle_text(
         "utterance.end" => {
             let end: UtteranceEnd = message.payload()?;
             let pcm = tracker.take_pcm();
+            dump_utterance(&pcm, &end.utterance_id);
             info!(
                 device_id = %lease.device_id(),
                 utterance_id = %end.utterance_id,
@@ -745,6 +746,43 @@ fn controller_feedback(error: &ControllerError) -> Feedback {
             Feedback::error("player_protocol", message.clone(), true)
         }
     }
+}
+
+fn dump_utterance(pcm: &[i16], id: &str) {
+    if env::var_os("VOICEMUSIC_DUMP_AUDIO").is_none() {
+        return;
+    }
+    let safe: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let path = format!("/tmp/opencode/utterance-{safe}-{}.wav", now_unix());
+    let Ok(mut file) = File::create(&path) else {
+        warn!(path, "failed to create audio debug dump");
+        return;
+    };
+    let data_len = (pcm.len() * 2) as u32;
+    let mut header = Vec::with_capacity(44);
+    header.extend_from_slice(b"RIFF");
+    header.extend_from_slice(&(36 + data_len).to_le_bytes());
+    header.extend_from_slice(b"WAVEfmt ");
+    header.extend_from_slice(&16u32.to_le_bytes());
+    header.extend_from_slice(&1u16.to_le_bytes());
+    header.extend_from_slice(&1u16.to_le_bytes());
+    header.extend_from_slice(&16000u32.to_le_bytes());
+    header.extend_from_slice(&32000u32.to_le_bytes());
+    header.extend_from_slice(&2u16.to_le_bytes());
+    header.extend_from_slice(&16u16.to_le_bytes());
+    header.extend_from_slice(b"data");
+    header.extend_from_slice(&data_len.to_le_bytes());
+    if file.write_all(&header).is_err() {
+        return;
+    }
+    let bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
+    if file.write_all(&bytes).is_err() {
+        return;
+    }
+    info!(path, samples = pcm.len(), "wrote audio debug dump");
 }
 
 fn handle_audio(data: &[u8], tracker: &mut AudioTracker) -> Result<()> {

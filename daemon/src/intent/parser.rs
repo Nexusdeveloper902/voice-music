@@ -355,7 +355,7 @@ impl Patterns {
             play_song: r(r"^(?i:play )?(?i:the )?(?:(?i:track)|(?i:song)) (.+)$"),
             play_by: r(r"^(?:(?i:play)|(?i:put on)) (.+?) (?i:by) (.+)$"),
             play_artist: r(
-                r"^(?:(?i:play)|(?i:put on) )?(?:(?i:some) )?(?i:music) (?:(?i:from)|(?i:by)) (.+)$",
+                r"^(?:(?:(?i:play)|(?i:put on)) )?(?:(?i:some) )?(?i:music) (?:(?i:from)|(?i:by)) (.+)$",
             ),
             play_playlist: r(r"^(?i:play )?(?:(?i:my) )?(?i:playlist) (.+)$"),
             play_liked: r(r"^(?i:play) (?:(?i:my) )?(?i:liked) (?i:songs)$"),
@@ -414,6 +414,16 @@ mod tests {
                     artist: Some("SiM".to_owned()),
                     album: None,
                 }
+            }
+        );
+    }
+
+    #[test]
+    fn parses_artist_music_by() {
+        assert_eq!(
+            command("Can you play some music by Soda Stereo?"),
+            Command::PlayArtist {
+                query: "Soda Stereo".to_owned()
             }
         );
     }
