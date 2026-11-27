@@ -34,6 +34,9 @@ Not implemented yet: Wi-Fi/WebSocket firmware, real-device ASR streaming, catalo
 ### Run the daemon
 
 ```bash
+# Warm Large-v3-turbo ASR on 127.0.0.1:8080:
+scripts/run-asr-server.sh
+
 # Soloist reads its API key from its data dir; never pass it on the command line.
 scripts/run-soloist.sh
 
