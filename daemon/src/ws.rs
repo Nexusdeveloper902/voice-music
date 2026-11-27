@@ -534,6 +534,22 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
                 }),
                 Err(err) => Ok(controller_feedback(&err)),
             },
+            Err(CatalogError::NoResults) if query.artist.is_none() => {
+                // "play some Gustavo Cerati" arrives as a track query. If no
+                // track matches, treat the text as an artist context.
+                match state.catalog.search_artist(&query.title).await {
+                    Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
+                        Ok(()) => Ok(Feedback {
+                            state: "playing".to_owned(),
+                            text: Some(artist.name),
+                            code: None,
+                            retryable: None,
+                        }),
+                        Err(err) => Ok(catalog_feedback(&err)),
+                    },
+                    Err(err) => Ok(catalog_feedback(&err)),
+                }
+            }
             Err(err) => Ok(catalog_feedback(&err)),
         },
         Command::PlayAlbum { query } => match state.catalog.search_album(&query).await {

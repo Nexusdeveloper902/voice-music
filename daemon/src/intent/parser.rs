@@ -64,6 +64,28 @@ impl Parser {
                 0.90,
             );
         }
+        if let Some(caps) = p.play_some_entity.captures(text) {
+            let title = caps[1].trim().to_owned();
+            if title.eq_ignore_ascii_case("music") {
+                return result(
+                    Command::Clarify {
+                        question: "What would you like to play?".to_owned(),
+                        options: Vec::new(),
+                    },
+                    0.45,
+                );
+            }
+            return result(
+                Command::PlayTrack {
+                    query: TrackQuery {
+                        title,
+                        artist: caps.get(2).map(|m| m.as_str().trim().to_owned()),
+                        album: None,
+                    },
+                },
+                0.88,
+            );
+        }
         if let Some(caps) = p.play_by.captures(text) {
             return result(
                 Command::PlayTrack {
@@ -328,6 +350,17 @@ fn clean(input: &str) -> String {
             .trim()
             .to_owned();
     }
+
+    loop {
+        let lower = text.to_ascii_lowercase();
+        let suffix = [" please", " for me", " for us"]
+            .into_iter()
+            .find(|suffix| lower.ends_with(suffix));
+        let Some(suffix) = suffix else {
+            break;
+        };
+        text = text[..text.len() - suffix.len()].trim().to_owned();
+    }
     text
 }
 
@@ -338,6 +371,7 @@ struct Patterns {
     play_album: Regex,
     play_song_by: Regex,
     play_song: Regex,
+    play_some_entity: Regex,
     play_by: Regex,
     play_artist: Regex,
     play_playlist: Regex,
@@ -388,6 +422,9 @@ impl Patterns {
             play_album: r(r"^(?i:play )?(?i:the )?(?i:album) (.+)$"),
             play_song_by: r(r"^(?i:play )?(?i:the )?(?:(?i:track)|(?i:song)) (.+?) (?i:by) (.+)$"),
             play_song: r(r"^(?i:play )?(?i:the )?(?:(?i:track)|(?i:song)) (.+)$"),
+            play_some_entity: r(
+                r"^(?i:play) (?i:some) (.+?)(?: (?i:by) (.+))?$",
+            ),
             play_by: r(r"^(?:(?i:play)|(?i:put on)) (.+?) (?i:by) (.+)$"),
             play_artist: r(
                 r"^(?:(?:(?i:play)|(?i:put on)) )?(?:(?i:some) )?(?i:music) (?:(?i:from)|(?i:by)) (.+)$",
@@ -469,6 +506,30 @@ mod tests {
             command("Put on some music from Juanes"),
             Command::PlayArtist {
                 query: "Juanes".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn parses_play_some_entity() {
+        assert_eq!(
+            command("Can you play some Gustavo Cerati for me?"),
+            Command::PlayTrack {
+                query: TrackQuery {
+                    title: "Gustavo Cerati".to_owned(),
+                    artist: None,
+                    album: None,
+                }
+            }
+        );
+        assert_eq!(
+            command("Can you play some Without Me by Eminem?"),
+            Command::PlayTrack {
+                query: TrackQuery {
+                    title: "Without Me".to_owned(),
+                    artist: Some("Eminem".to_owned()),
+                    album: None,
+                }
             }
         );
     }
