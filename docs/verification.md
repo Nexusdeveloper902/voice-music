@@ -72,12 +72,13 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | MAC: `84:c7:bb:59:84:0c` | [V] | `esptool read-mac` |
 | Board model is XH-S3E-AI V1.0 (ESP32-S3-N16R8) | [S] | User statement; board silkscreen/community sources; chip configuration matches N16R8 |
 | Full 16 MB flash backup exists | [V] | `backups/xh-s3e-ai-stock-2026-11-27.bin`, 16,777,216 bytes, SHA-256 `9347ce3b368eefd022524f8344206068d9cd620eb08f3f5dae71bc155321f15d`, mode `0600` |
-| Partition table: NVS 16 KB, otadata 8 KB, phy_init 4 KB, ota_0 4 MB, ota_1 4 MB, assets 8 MB | [V] | Parsed from flash offset `0x8000` |
-| Current firmware is XiaoZhi `bread-compact-wifi` | [V] | Firmware strings: `bread-compact-wifi`, `./main/boards/bread-compact-wifi/compact_wifi_board.cc` |
-| Current firmware uses an SSD1306 OLED driver | [V] | Strings: `esp_lcd_new_panel_ssd1306`, `SSD1306 driver installed` |
-| Current firmware's wake-word assets contain `wn9_alexa` only | [V] | `strings` of the 8 MB assets partition: `wn9_alexa`, `wakenet9l_v4h8_Alexa_3_0.640_0.650` |
-| Current firmware connects to `wss://api.tenclass.net/xiaozhi/v1/` | [V] | Firmware strings |
-| Current firmware has a working microphone | [S] | User statement; the board config and community sources agree |
+| Stock partition table (backup): NVS 16 KB, otadata 8 KB, phy_init 4 KB, ota_0 4 MB, ota_1 4 MB, assets 8 MB | [V] | Parsed from the backup; current bring-up table is NVS/otadata/phy/factory 4 MB/storage 1 MB |
+| Current firmware is our `voice_music` bring-up | [V] | Flashed 2026-11-27; serial log `voice-music bring-up` |
+| Stock firmware (backup) was XiaoZhi `bread-compact-wifi` | [V] | Backup strings: `bread-compact-wifi`, `./main/boards/bread-compact-wifi/compact_wifi_board.cc` |
+| Stock firmware used an SSD1306 OLED driver | [V] | Backup strings: `esp_lcd_new_panel_ssd1306`, `SSD1306 driver installed` |
+| Stock firmware wake-word assets contain `wn9_alexa` only | [V] | `strings` of the backup assets partition |
+| Stock firmware connected to `wss://api.tenclass.net/xiaozhi/v1/` | [V] | Backup strings |
+| The microphone produces live samples in the bring-up firmware | [V] | `mic dc/ac_rms/min/max` logs; ~1.5–2.5k AC RMS quiet |
 
 ### 2.1 Pin map
 

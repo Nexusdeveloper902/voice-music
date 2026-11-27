@@ -4,7 +4,7 @@ Local, voice-controlled Spotify for a single home network.
 
 An ESP32-S3 board acts as an always-on microphone/UI terminal. A Rust daemon on an Arch Linux desktop does wake-word follow-up, ASR, intent parsing, Spotify catalog search, and playback control. Audio never goes to a cloud speech service.
 
-**Status:** engineering specification v0.4; daemon implementation started. The firmware on the board has been backed up in full.
+**Status:** engineering specification v0.4; daemon implementation started. The stock firmware was backed up before the bring-up image was flashed.
 
 ## Implementation status
 

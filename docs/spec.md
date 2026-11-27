@@ -41,7 +41,7 @@ Key verified facts:
 - The board is an ESP32-S3 with **8 MB PSRAM**, **16 MB flash**, a working I2S microphone on GPIO 4/5/6, an NS4168 I2S amplifier on GPIO 7/15/16, a 128×64 SSD1306 OLED on I2C GPIO 41/42, and buttons on GPIO 0/40/39.
 - The desktop runs Arch Linux, a Ryzen 5 5600G, an RX 9060 XT (`gfx1200`, 16 GB VRAM), **ROCm 10.1**, and a HIP-enabled `llama.cpp`. `whisper.cpp` HIP is therefore plausible but still unproven.
 - Spotify Soloist is an **official** headless Connect client with a local WebSocket API. It is the primary backend candidate, subject to a Phase 0 capability test.
-- The current XiaoZhi firmware is backed up in full. Its assets contain the stock `wn9_alexa` wake-word model; the user wants a custom phrase.
+- The stock XiaoZhi firmware was backed up in full before the bring-up image was flashed. Its assets contain the stock `wn9_alexa` wake-word model; the user wants a custom phrase.
 
 Key risks:
 
@@ -124,7 +124,7 @@ Full evidence is in [`verification.md`](verification.md). Summary:
 ### 3.2 Board
 
 - ESP32-S3 QFN56 v0.2, 240 MHz, 8 MB PSRAM, 16 MB flash, MAC `84:c7:bb:59:84:0c`.
-- Current firmware: XiaoZhi `bread-compact-wifi`, SSD1306 128×64, WakeNet `wn9_alexa`, cloud endpoint `wss://api.tenclass.net/xiaozhi/v1/`.
+- Stock firmware (backup): XiaoZhi `bread-compact-wifi`, SSD1306 128×64, WakeNet `wn9_alexa`, cloud endpoint `wss://api.tenclass.net/xiaozhi/v1/`.
 - Pins: mic 4/5/6; amp 7/15/16; OLED 41/42; BOOT 0; Vol+ 40; Vol− 39; LED 48; touch 47 (possibly unpopulated).
 - Full flash backup: `backups/xh-s3e-ai-stock-2026-11-27.bin`, 16 MiB, SHA-256 `9347ce3b...`, mode `0600`.
 
@@ -313,7 +313,7 @@ ESP-IDF is not currently installed. Phase 0 installs the version pinned in `firm
 |---|---|
 | Mic | I2S RX, 16 kHz, mono, 16-bit, WS 4, BCLK 5, DIN 6 |
 | Speaker amp | I2S TX, 24 kHz (or 16 kHz for chimes), DOUT 7, BCLK 15, LRCK 16; NS4168 enable if required |
-| OLED | I2C master, 400 kHz, SDA 41, SCL 42, SSD1306 128×64, address 0x3C, mirror X/Y as in current firmware |
+| OLED | I2C master, 400 kHz, SDA 41, SCL 42, SSD1306 128×64, address 0x3C, mirror X/Y as in stock firmware |
 | Buttons | BOOT 0, Vol+ 40, Vol− 39; active-low with pull-ups; debounce 20–30 ms |
 | LED | WS2812 on GPIO 48 (RMT or SPI) |
 | Touch | GPIO 47; treat as optional/unpopulated until tested |
@@ -362,7 +362,7 @@ Memory budget (to be measured):
 ### 7.6 Wake word
 
 **Chosen for a custom phrase:** microWakeWord (open source, TFLite Micro, runs on the S3).
-**Fallback:** stock ESP-SR WakeNet model (current firmware uses `wn9_alexa`).
+**Fallback:** stock ESP-SR WakeNet model (the stock firmware used `wn9_alexa`).
 **Alternatives:** Espressif custom WakeNet (paid service), Picovoice Porcupine (commercial custom keyword generation; ESP32-S3 support/licensing unverified), PC-side openWakeWord (continuous streaming; heavier).
 
 There is no on-device engine that accepts an arbitrary phrase at runtime. A wake-word model is a small classifier trained for one phrase. The phrase is part of the model.
