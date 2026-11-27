@@ -35,6 +35,7 @@ Legend:
 | No Spotify client, no `playerctl` player, no librespot is installed/running | [V] | `pgrep`, `playerctl -l` |
 | `whisper.cpp` is built with HIP at `~/src/whisper.cpp/build-hip` | [V] | CMake `GGML_HIP=ON`; `whisper-cli` loads `ROCm0` |
 | Small model smoke test: 11 s JFK audio transcribed in ~0.86 s | [V] | `whisper-cli -m models/ggml-small.bin -f samples/jfk.wav -t 4` |
+| Large-v3-turbo smoke test: 11 s JFK audio, ~3.33 s inference + ~2.2 s load | [V] | `whisper-cli -m models/ggml-large-v3-turbo.bin ...`; not a corpus result |
 | `ggml-small.bin` and `ggml-large-v3-turbo.bin` are downloaded | [V] | `~/src/whisper.cpp/models/` |
 | Spotify Soloist 1.4.0.23 x86_64 is installed at `~/apps/soloist/soloist` | [V] | `soloist --version` |
 | ESP-IDF is not installed / not on `PATH` | [V] | `IDF_PATH` unset, `idf.py` not found |

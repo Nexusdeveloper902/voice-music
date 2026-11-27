@@ -19,7 +19,7 @@ Working in `daemon/`:
 
 Verified locally:
 
-- `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT.
+- `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT. Large-v3-turbo took ~3.33 s plus ~2.2 s load on the same clip; this supports keeping Small warm, not a corpus result.
 - `ggml-large-v3-turbo.bin` downloaded for the corpus benchmark.
 - Spotify Soloist 1.4.0.23 installed. Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs an API key.
 
