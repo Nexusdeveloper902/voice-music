@@ -25,9 +25,9 @@ static audio_vad_cb_t s_vad_cb;
 #define FRAME_SAMPLES 320
 #define PREROLL_FRAMES 25 // 500 ms
 #define VAD_ON_RMS 700
-#define VAD_OFF_RMS 450
+#define VAD_OFF_RMS 600
 #define VAD_ON_FRAMES 3
-#define VAD_OFF_FRAMES 35
+#define VAD_OFF_FRAMES 25
 
 static int16_t s_preroll[PREROLL_FRAMES][FRAME_SAMPLES];
 static volatile int s_preroll_head;

@@ -18,6 +18,7 @@ static const char *TAG = "voice";
 #define HOLD_TO_TALK_US 350000
 #define TAP_GAP_US 500000
 #define MAX_UTTERANCE_US 25000000
+#define WAKE_MAX_US 6000000
 
 static volatile bool s_boot_down;
 static volatile bool s_release_pending;
@@ -221,7 +222,7 @@ static void voice_task(void *arg) {
             } else if (!s_boot_down && !s_wake_mode) {
                 end_utterance("button_release");
             } else if (s_wake_mode &&
-                       now - s_utterance_start_us > MAX_UTTERANCE_US) {
+                       now - s_utterance_start_us > WAKE_MAX_US) {
                 end_utterance("wake_timeout");
             }
         }
