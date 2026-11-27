@@ -9,6 +9,7 @@
 /firmware/components/*/build/
 
 # Secrets and local configuration
+firmware/main/secrets.h
 .env
 secrets/
 *.key

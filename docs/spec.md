@@ -305,7 +305,9 @@ Why not fork XiaoZhi:
 
 Trade-off: more bring-up work in Phase 0/1. Mitigation: copy the small board-init patterns (I2S simplex, SSD1306 I2C, button GPIOs) from the verified config; keep the firmware modular.
 
-ESP-IDF is not currently installed. Phase 0 installs the version pinned in `firmware/README` and records it.
+Current transport implementation: the firmware reads Wi-Fi credentials from the stock `wifi` NVS namespace, connects as a station, opens a WebSocket to `DAEMON_WS_URI`, sends `hello`, computes the challenge HMAC-SHA256, streams 20 ms PCM frames while BOOT is held, and renders daemon feedback on the OLED. Wake word, firmware VAD/pre-roll, TTS downlink, and OTA remain open. The code builds but the board was disconnected when the image was ready, so none of the transport paths are marked verified yet.
+
+ESP-IDF v5.5.6 is installed at `~/esp/esp-idf`; the firmware README records the build and flash steps. The current transport implementation is in `firmware/main/` (`wifi.c`, `ws_client.c`, `voice_session.c`); hardware verification is pending board reconnect.
 
 ### 7.2 Board initialization
 
@@ -335,7 +337,7 @@ Memory budget (to be measured):
 
 - Internal RAM: Wi-Fi/TLS/WebSocket stacks, task stacks, DMA descriptors.
 - PSRAM: audio ring buffers, wake-word model, UI assets, optional TTS buffers.
-- Flash: app partition 4 MB; assets partition 8 MB. The current layout has two 4 MB OTA slots. If the firmware grows beyond 4 MB, repartition (16 MB total gives room).
+- Flash: current bring-up layout is a 4 MB factory app plus a 1 MB SPIFFS storage partition; the stock 16 MB backup has two 4 MB OTA slots. If OTA or larger assets are needed, repartition (16 MB total gives room).
 - Keep at least 100 KB internal RAM free and 1 MB PSRAM free at runtime.
 
 ### 7.4 Audio capture
@@ -506,7 +508,7 @@ Behavior:
 - Disable Wi-Fi modem sleep (`WIFI_PS_NONE`) for latency; the device is mains-powered.
 - Watchdog on all tasks; reboot on hang.
 - Reconnect with exponential backoff (1, 2, 4, … 30 s) and jitter.
-- OTA: optional for MVP. The 16 MB flash and two 4 MB OTA slots support it. USB flashing is acceptable initially. If OTA is added, sign images and keep a rollback slot.
+- OTA: optional for MVP. The 16 MB flash and the stock backup’s two 4 MB OTA slots support it; the current bring-up layout uses a single factory slot. USB flashing is acceptable initially. If OTA is added, sign images and keep a rollback slot.
 - Secure boot/flash encryption: optional; if the device leaves the home, enable. For a home appliance, PSK + NVS is the baseline.
 
 ---

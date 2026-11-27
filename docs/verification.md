@@ -81,6 +81,12 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | Stock firmware wake-word assets contain `wn9_alexa` only | [V] | `strings` of the backup assets partition |
 | Stock firmware connected to `wss://api.tenclass.net/xiaozhi/v1/` | [V] | Backup strings |
 | The microphone produces live samples in the bring-up firmware | [V] | `mic dc/ac_rms/min/max` logs; ~1.5–2.5k AC RMS quiet |
+| Firmware Wi-Fi/WebSocket transport builds cleanly | [V] | ESP-IDF v5.5.6; `espressif/esp_websocket_client` 1.8.0; app image 0xef210 bytes |
+| Stock NVS retains `wifi`/`ssid` and `wifi`/`password` | [V] | Backup NVS strings; firmware reads the namespace read-only |
+| Firmware NVS credential read and Wi-Fi join on hardware | [U] | Board was not connected at `/dev/ttyACM0` when the transport image was built; flash/join test pending |
+| Firmware WebSocket challenge/auth handshake on hardware | [U] | Implemented in `ws_client.c`; pending board reconnect |
+| Hold-BOOT PCM streaming to daemon and ASR end-to-end on hardware | [U] | Implemented in `audio.c`/`voice_session.c`; pending physical test |
+| OLED 5×7 status/feedback text on hardware | [U] | Font and renderer compile; pending display test |
 
 ### 2.1 Pin map
 
@@ -186,7 +192,7 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 3. Test whether Soloist follows a PipeWire default-sink change; implement a `pactl`/`pw-link` stream move if not.
 4. Create a Spotify Developer app, complete PKCE, and test `/v1/search`, `/me/playlists`, `/me/player/devices`, `/me/player` transfer, and rate limits.
 5. Train a microWakeWord model for “Hey, real quick” (with hard negatives); integrate TFLite Micro on the S3; measure FAR/FRR and CPU/RAM. If FAR >1/h, retrain a longer phrase.
-6. Run a mic→speaker loopback and an OLED/button test on this board; confirm the pin map, display controller, and BOOT 1/2/3-tap detection (Vol+/− unbound).
+6. Flash the Wi-Fi/WebSocket transport, verify the NVS Wi-Fi join, PSK/HMAC handshake, OLED text, and hold-BOOT PCM streaming end-to-end; then run a mic→speaker loopback and confirm BOOT 1/2/3-tap detection (Vol+/− unbound).
 7. Measure the board's Wi-Fi latency/jitter/packet loss at the intended location.
 8. Measure idle and session RSS/VRAM for the daemon, ASR worker, Soloist, LLM fallback, and the semantic router when enabled.
 9. Verify that the wake-word tail can be trimmed without clipping the command; tune on the corpus.

@@ -11,16 +11,19 @@
 static const char *TAG = "buttons";
 
 typedef struct {
+    int id;
     gpio_num_t gpio;
     const char *name;
     bool stable;
     int64_t changed_us;
 } button_t;
 
+static button_event_cb_t s_callback;
+
 static button_t s_buttons[] = {
-    {.gpio = BOARD_BOOT_GPIO, .name = "BOOT"},
-    {.gpio = BOARD_VOL_UP_GPIO, .name = "VOL+"},
-    {.gpio = BOARD_VOL_DOWN_GPIO, .name = "VOL-"},
+    {.id = BUTTON_BOOT, .gpio = BOARD_BOOT_GPIO, .name = "BOOT"},
+    {.id = BUTTON_VOL_UP, .gpio = BOARD_VOL_UP_GPIO, .name = "VOL+"},
+    {.id = BUTTON_VOL_DOWN, .gpio = BOARD_VOL_DOWN_GPIO, .name = "VOL-"},
 };
 
 esp_err_t buttons_init(void) {
@@ -56,6 +59,9 @@ static void buttons_task(void *arg) {
                     s_buttons[i].changed_us = 0;
                     ESP_LOGI(TAG, "%s %s", s_buttons[i].name,
                              level ? "released" : "pressed");
+                    if (s_callback != NULL) {
+                        s_callback(s_buttons[i].id, !level);
+                    }
                 }
             } else {
                 s_buttons[i].changed_us = 0;
@@ -63,6 +69,10 @@ static void buttons_task(void *arg) {
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
+}
+
+void buttons_set_callback(button_event_cb_t callback) {
+    s_callback = callback;
 }
 
 void buttons_start(void) {

@@ -11,6 +11,9 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "oled.h"
+#include "voice_session.h"
+#include "wifi.h"
+#include "ws_client.h"
 
 static const char *TAG = "app";
 
@@ -52,7 +55,23 @@ void app_main(void) {
         audio_start_mic_task();
     }
 
-    ESP_LOGI(TAG, "bring-up ready: speak near the board and watch mic RMS logs");
+    oled_show_status("WIFI", "Connecting");
+    err = wifi_connect();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "wifi connect failed: %s", esp_err_to_name(err));
+        oled_show_status("OFFLINE", "Wi-Fi connection failed");
+    } else {
+        oled_show_status("CONNECT", "Daemon");
+        err = ws_client_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "websocket start failed: %s", esp_err_to_name(err));
+            oled_show_status("ERROR", "WebSocket start failed");
+        } else {
+            ESP_ERROR_CHECK(voice_session_start());
+        }
+    }
+
+    ESP_LOGI(TAG, "ready: hold BOOT to talk; tap BOOT for play/pause");
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }

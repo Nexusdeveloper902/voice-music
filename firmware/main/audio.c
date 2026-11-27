@@ -15,6 +15,8 @@ static const char *TAG = "audio";
 
 static i2s_chan_handle_t s_rx = NULL;
 static i2s_chan_handle_t s_tx = NULL;
+static volatile bool s_streaming;
+static audio_frame_cb_t s_frame_cb;
 
 // The stock board codec uses 32-bit I2S slots even though the application
 // samples are s16. The microphone data is left-aligned; shift it down before
@@ -123,6 +125,7 @@ void audio_play_beep(void) {
 static void mic_task(void *arg) {
     (void)arg;
     int32_t frame32[320]; // 20 ms at 16 kHz
+    int16_t frame16[320];
     int frames = 0;
     int64_t sum = 0;
     int64_t sum_sq = 0;
@@ -141,6 +144,7 @@ static void mic_task(void *arg) {
             continue;
         }
         const int samples = bytes_read / sizeof(int32_t);
+        int64_t frame_sum = 0;
         for (int i = 0; i < samples; i++) {
             int32_t value = frame32[i] >> 12;
             if (value > INT16_MAX) {
@@ -148,7 +152,20 @@ static void mic_task(void *arg) {
             } else if (value < INT16_MIN) {
                 value = INT16_MIN;
             }
-            const int sample = (int)value;
+            frame16[i] = (int16_t)value;
+            frame_sum += value;
+        }
+        // The codec has a large DC offset. Remove the per-frame mean before
+        // sending to ASR; speech stays centered and the ASR input is cleaner.
+        const int16_t dc = samples > 0 ? (int16_t)(frame_sum / samples) : 0;
+        for (int i = 0; i < samples; i++) {
+            int sample = (int)frame16[i] - dc;
+            if (sample > INT16_MAX) {
+                sample = INT16_MAX;
+            } else if (sample < INT16_MIN) {
+                sample = INT16_MIN;
+            }
+            frame16[i] = (int16_t)sample;
             sum += sample;
             sum_sq += (int32_t)sample * sample;
             if (sample < min_sample) {
@@ -159,6 +176,11 @@ static void mic_task(void *arg) {
             }
             count++;
         }
+
+        if (s_streaming && s_frame_cb != NULL && samples > 0) {
+            s_frame_cb(frame16, (size_t)samples);
+        }
+
         frames++;
         if (frames % 50 == 0 && count > 0) {
             const double mean = (double)sum / count;
@@ -178,3 +200,11 @@ static void mic_task(void *arg) {
 void audio_start_mic_task(void) {
     xTaskCreate(mic_task, "mic_task", 4096, NULL, 5, NULL);
 }
+
+void audio_set_frame_callback(audio_frame_cb_t callback) {
+    s_frame_cb = callback;
+}
+
+void audio_set_streaming(bool enabled) { s_streaming = enabled; }
+
+bool audio_is_streaming(void) { return s_streaming; }

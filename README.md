@@ -4,7 +4,7 @@ Local, voice-controlled Spotify for a single home network.
 
 An ESP32-S3 board acts as an always-on microphone/UI terminal. A Rust daemon on an Arch Linux desktop does wake-word follow-up, ASR, intent parsing, Spotify catalog search, and playback control. Audio never goes to a cloud speech service.
 
-**Status:** engineering specification v0.4; daemon implementation started. The stock firmware was backed up before the bring-up image was flashed.
+**Status:** engineering specification v0.4; daemon working, firmware Wi-Fi/WebSocket transport implemented but pending board reconnection for hardware verification. The stock firmware was backed up before the bring-up image was flashed.
 
 ## Implementation status
 
@@ -21,15 +21,23 @@ Working in `daemon/`:
 - Warm ASR: `whisper-server` keeps the pre-quantized **Large-v3-turbo q5_0** loaded at `127.0.0.1:8080`; “play the album El regreso” resolves to Andrés Calamaro’s saved album in ~0.9 s end-to-end.
 - Resource note: q5_0 is 548 MB on disk, ~386–411 MB RSS, and ~2.0 GB total VRAM used; f16 was 1.6 GB / ~374 MB / ~2.9 GB. It transcribed the 11 s JFK clip in 0.35 s. This is still above the 300 MB Small idle target, but the quantization saves roughly 0.9 GB VRAM with the same transcripts in our tests.
 
+In `firmware/`:
+
+- Wi-Fi station connect using the stock NVS `wifi` credentials, with an optional compile-time fallback.
+- WebSocket client to the daemon with the challenge/auth HMAC-SHA256 handshake; the daemon enforces replay protection and session limits.
+- Hold BOOT ≥350 ms to stream 20 ms PCM frames; release to send `utterance.end`. Single/double/triple BOOT taps send `play_pause_or_last`/`next`/`previous`.
+- OLED status text and feedback text, with the Adafruit 5×7 font vendored under its BSD license.
+- Builds cleanly against ESP-IDF v5.5.6 with `espressif/esp_websocket_client` 1.8.0; app image 0xef210 bytes.
+
 Verified locally:
 
 - `whisper.cpp` built with HIP; `ggml-small.bin` smoke test transcribed 11 s of JFK audio in ~0.86 s on the RX 9060 XT. Large-v3-turbo took ~3.33 s plus ~2.2 s load on the same clip; this supports keeping Small warm, not a corpus result.
 - `ggml-large-v3-turbo.bin` downloaded for the corpus benchmark.
 - Spotify Soloist 1.4.0.23 installed and running its WS on `127.0.0.1:9091` (port 9090 is Cockpit). Its official WS reference documents `play.uri` for track/album/playlist/episode and an `activate` command; live playback still needs Spotify Connect login. `scripts/run-soloist.sh` filters `getifaddrs` so Soloist advertises the LAN address instead of a Docker bridge.
 
-Board bring-up is also flashed: ESP-IDF v5.5.6, SSD1306 OLED, NS4168 speaker path, I2S microphone, BOOT/Vol+/Vol− inputs, 8 MB PSRAM. The first audio pass uses the stock 32-bit I2S slot format and reports ~1.5–2.5k AC RMS in a quiet room. The boot beep and OLED pattern are implemented; visual/audible confirmation is still a user check.
+Board bring-up is also flashed: ESP-IDF v5.5.6, SSD1306 OLED, NS4168 speaker path, I2S microphone, BOOT/Vol+/Vol− inputs, 8 MB PSRAM. The first audio pass uses the stock 32-bit I2S slot format and reports ~1.5–2.5k AC RMS in a quiet room. The boot beep and OLED pattern were confirmed by the user. The Wi-Fi/WebSocket transport now builds; hardware handshake and real-device ASR streaming still need the board connected and a live test.
 
-Not implemented yet: Wi-Fi/WebSocket firmware, real-device ASR streaming, catalog search/Web API, TTS audio, semantic router, systemd units. See [`docs/spec.md`](docs/spec.md) for the full design.
+Not implemented yet: wake word, firmware VAD/pre-roll trimming, TTS audio, semantic router, systemd units, and the 24 h soak. See [`docs/spec.md`](docs/spec.md) for the full design.
 
 ### Run the daemon
 
@@ -48,6 +56,24 @@ scripts/run-daemon.sh
 The default config is `~/.config/voice-music/config.toml`; the PSK is read from
 `~/.config/voice-music/psk` (mode 0600). The daemon listens on `0.0.0.0:8765`
 only on a trusted LAN; set `daemon.bind` accordingly.
+
+### Build and flash the firmware
+
+```bash
+cp firmware/main/secrets.example.h firmware/main/secrets.h
+# Set DEVICE_PSK from ~/.config/voice-music/psk and DAEMON_WS_URI to the PC IP.
+chmod 600 firmware/main/secrets.h
+. ~/esp/esp-idf/export.sh
+cd firmware
+idf.py build
+idf.py -p /dev/ttyACM0 flash monitor
+```
+
+`firmware/main/secrets.h` is git-ignored. The firmware first reads the stock
+`wifi` NVS namespace (`ssid`, `password`); if that is unavailable, define
+`WIFI_SSID`/`WIFI_PASS` in `secrets.h`. The first flash must not erase NVS.
+Hold BOOT for at least 350 ms to talk; release to submit. A quick tap is
+play/pause, two taps next, three taps previous.
 
 ## Hardware
 
