@@ -179,6 +179,11 @@ impl PlaybackController {
         .await
     }
 
+    pub async fn queue_track(&self, uri: &str) -> Result<(), ControllerError> {
+        self.backend.add_to_queue(uri).await?;
+        Ok(())
+    }
+
     pub async fn set_volume(&self, percent: u8) -> Result<(), ControllerError> {
         let percent = percent.min(100);
         self.backend.set_volume(percent).await?;

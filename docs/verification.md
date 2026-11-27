@@ -147,10 +147,15 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 | `microWakeWord` is an open-source per-phrase wake-word engine that can run on ESP32-S3 | [S] | Project docs/Home Assistant usage; must integrate and measure |
 | Picovoice Porcupine can generate custom keyword models from text | [S] | Vendor docs; ESP32-S3 support and licensing [U] |
 | ESP-SR WakeNet supports fixed stock phrases and paid custom WakeNet models | [S] | Espressif ESP-SR docs; exact stock model set depends on version |
-| Spotify Web API `/v1/search` is usable by a newly created Developer app with user OAuth in 2026 | [U] | Must create the app and test; Spotify has changed API access rules before |
-| Spotify Web API supports personal playlist access with `playlist-read-private` | [S] | API docs; must test with the user's account |
-| Spotify Web API can transfer playback to a Connect device with `PUT /me/player` | [S] | API docs; must test with Soloist as the device |
+| Spotify Web API `/v1/search` is usable by a newly created Developer app with user OAuth in 2026 | [V] | Live PKCE token; track/album/artist/playlist search returned 200 |
+| Spotify Web API supports personal playlist access with `playlist-read-private` | [V] | `/me/playlists` returned Musica, Music, Rock🎸, etc. |
+| Spotify Web API can control playback on the Soloist device | [V] | `PUT /me/player/play` with a device ID/context returned 204 and played |
+| PKCE refresh-token flow works and stores rotated tokens with mode 0600 | [V] | Forced `expires_at=0`; next request refreshed and persisted |
 | Spotify Web API can clear the queue | [U] | Likely not supported; verify before promising the command |
+| Voice “play The Rumbling by SiM” resolves and plays the correct Spotify track | [V] | flite → ASR → parser → search → Soloist; feedback “The Rumbling — SiM” |
+| Voice “play some music by Soda Stereo” starts an artist context | [V] | Web API artist context; played Soda Stereo |
+| Voice “add The Rumbling to the queue” queues the resolved track | [V] | Queue showed The Rumbling |
+| Voice “play my playlist Rock” selects Rock🎸 | [V] | Exact/normalized playlist match |
 
 ---
 
@@ -179,7 +184,7 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 7. Measure the board's Wi-Fi latency/jitter/packet loss at the intended location.
 8. Measure idle and session RSS/VRAM for the daemon, ASR worker, Soloist, LLM fallback, and the semantic router when enabled.
 9. Verify that the wake-word tail can be trimmed without clipping the command; tune on the corpus.
-10. Confirm the Spotify Web API access rules for a new app in 2026 before making search a hard dependency.
+10. Collect real user recordings for Spanish/Japanese/Korean names; synthetic `flite` already shows Small can mishear “El regreso” while Large-v3-turbo gets “El Regresso”.
 11. Measure BOOT single/double/triple-tap false classifications and tune the 350 ms window on the real button.
 
 ### 5.1 Phase 2 experiment (not a Phase 0 gate)

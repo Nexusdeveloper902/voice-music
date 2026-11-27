@@ -14,6 +14,7 @@ use tracing::{debug, info, warn};
 use crate::{
     asr::AsrError,
     auth::{generate_nonce, now_unix, timestamp_fresh, verify_hmac},
+    catalog::CatalogError,
     error::ProtocolError,
     intent::{Command, Parser},
     player::{ControllerError, PlaybackState, PlayerError},
@@ -506,14 +507,94 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             Err(err) => Ok(controller_feedback(&err)),
         },
         Command::TransferHere => Ok(finish_controller(state.player.activate().await, state).await),
-        Command::PlayTrack { .. }
-        | Command::PlayArtist { .. }
-        | Command::PlayAlbum { .. }
-        | Command::PlayPlaylist { .. }
-        | Command::PlayLikedSongs
-        | Command::QueueTrack { .. } => Ok(Feedback::error(
-            "catalog_unavailable",
-            "Catalog search is not connected yet",
+        Command::PlayTrack { query } => match state.catalog.search_track(&query).await {
+            Ok(track) => match state.player.play_uri(&track.uri).await {
+                Ok(()) => Ok(Feedback {
+                    state: "playing".to_owned(),
+                    text: Some(track_text(&track.name, &track.artists)),
+                    code: None,
+                    retryable: None,
+                }),
+                Err(err) => Ok(controller_feedback(&err)),
+            },
+            Err(err) => Ok(catalog_feedback(&err)),
+        },
+        Command::PlayAlbum { query } => match state.catalog.search_album(&query).await {
+            Ok(album) => match state.player.play_uri(&album.uri).await {
+                Ok(()) => {
+                    if let Err(err) = state
+                        .player
+                        .record_context(&album.uri, "album", &album.name)
+                    {
+                        warn!(error = %err, "failed to persist album context");
+                    }
+                    Ok(Feedback {
+                        state: "playing".to_owned(),
+                        text: Some(track_text(&album.name, &album.artists)),
+                        code: None,
+                        retryable: None,
+                    })
+                }
+                Err(err) => Ok(controller_feedback(&err)),
+            },
+            Err(err) => Ok(catalog_feedback(&err)),
+        },
+        Command::PlayPlaylist { query, personal } => {
+            match state.catalog.search_playlist(&query, personal).await {
+                Ok(playlist) => match state.player.play_uri(&playlist.uri).await {
+                    Ok(()) => {
+                        if let Err(err) =
+                            state
+                                .player
+                                .record_context(&playlist.uri, "playlist", &playlist.name)
+                        {
+                            warn!(error = %err, "failed to persist playlist context");
+                        }
+                        Ok(Feedback {
+                            state: "playing".to_owned(),
+                            text: Some(playlist.name),
+                            code: None,
+                            retryable: None,
+                        })
+                    }
+                    Err(err) => Ok(controller_feedback(&err)),
+                },
+                Err(err) => Ok(catalog_feedback(&err)),
+            }
+        }
+        Command::PlayArtist { query } => match state.catalog.search_artist(&query).await {
+            Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
+                Ok(()) => {
+                    let feedback = match state.player.state().await {
+                        Ok(playback) => playback_feedback(&playback),
+                        Err(_) => Feedback {
+                            state: "sent".to_owned(),
+                            text: Some(artist.name),
+                            code: None,
+                            retryable: None,
+                        },
+                    };
+                    Ok(feedback)
+                }
+                Err(err) => Ok(catalog_feedback(&err)),
+            },
+            Err(err) => Ok(catalog_feedback(&err)),
+        },
+        Command::QueueTrack { query } => match state.catalog.search_track(&query).await {
+            Ok(track) => match state.player.queue_track(&track.uri).await {
+                Ok(()) => Ok(Feedback {
+                    state: "queued".to_owned(),
+                    text: Some(track_text(&track.name, &track.artists)),
+                    code: None,
+                    retryable: None,
+                }),
+                Err(err) => Ok(controller_feedback(&err)),
+            },
+            Err(err) => Ok(catalog_feedback(&err)),
+        },
+        Command::PlayLikedSongs => Ok(Feedback::error(
+            "unsupported",
+            "Liked Songs playback is not wired yet",
             false,
         )),
         Command::Like | Command::Dislike | Command::ClearQueue => Ok(Feedback::error(
@@ -547,6 +628,43 @@ async fn finish_controller(result: Result<(), ControllerError>, state: &Arc<AppS
             Err(_) => Feedback::state("sent"),
         },
         Err(err) => controller_feedback(&err),
+    }
+}
+
+fn track_text(name: &str, artists: &[String]) -> String {
+    if artists.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} — {}", artists.join(", "))
+    }
+}
+
+fn catalog_feedback(error: &CatalogError) -> Feedback {
+    match error {
+        CatalogError::NotAuthorized => Feedback::error(
+            "spotify_not_authorized",
+            "Spotify Web API is not authorized; run tools/spotify_auth.py",
+            false,
+        ),
+        CatalogError::NoResults => {
+            Feedback::error("not_found", "I couldn't find that on Spotify", true)
+        }
+        CatalogError::Http(message) => {
+            warn!(error = %message, "Spotify request failed");
+            Feedback::error("spotify_error", "Spotify request failed", true)
+        }
+        CatalogError::Parse(message) => {
+            warn!(error = %message, "Spotify response parse failed");
+            Feedback::error(
+                "spotify_error",
+                "Spotify returned an invalid response",
+                true,
+            )
+        }
+        CatalogError::Storage(message) => {
+            warn!(error = %message, "Spotify token storage failed");
+            Feedback::error("spotify_auth_error", "Spotify token storage failed", false)
+        }
     }
 }
 

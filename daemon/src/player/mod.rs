@@ -106,6 +106,7 @@ pub enum PlayerError {
 #[async_trait]
 pub trait PlayerBackend: Send + Sync {
     async fn play_uri(&self, uri: &str) -> Result<(), PlayerError>;
+    async fn add_to_queue(&self, uri: &str) -> Result<(), PlayerError>;
     async fn pause(&self) -> Result<(), PlayerError>;
     async fn resume(&self) -> Result<(), PlayerError>;
     async fn next(&self) -> Result<(), PlayerError>;
@@ -155,6 +156,11 @@ impl PlayerBackend for MockBackend {
             uri: uri.to_owned(),
             ..Track::default()
         });
+        Ok(())
+    }
+
+    async fn add_to_queue(&self, uri: &str) -> Result<(), PlayerError> {
+        self.record(format!("queue:{uri}"));
         Ok(())
     }
 

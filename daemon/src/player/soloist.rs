@@ -170,6 +170,16 @@ impl PlayerBackend for SoloistBackend {
             .await
     }
 
+    async fn add_to_queue(&self, uri: &str) -> Result<(), PlayerError> {
+        if !uri.starts_with("spotify:track:") {
+            return Err(PlayerError::Unsupported(format!(
+                "queue expects a track URI: {uri}"
+            )));
+        }
+        self.send_command(json!({"type": "command", "command": "add_to_queue", "uri": uri}))
+            .await
+    }
+
     async fn pause(&self) -> Result<(), PlayerError> {
         self.send_command(json!({"type": "command", "command": "pause"}))
             .await

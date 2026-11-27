@@ -329,6 +329,7 @@ pub struct SpotifyConfig {
     pub soloist_ws: String,
     pub client_id: String,
     pub redirect_uri: String,
+    pub tokens_file: String,
     pub market: String,
     pub explicit: bool,
 }
@@ -339,6 +340,7 @@ impl Default for SpotifyConfig {
             soloist_ws: "ws://127.0.0.1:9091".to_owned(),
             client_id: String::new(),
             redirect_uri: "http://127.0.0.1:8888/callback".to_owned(),
+            tokens_file: "~/.local/share/voice-music/spotify_tokens.json".to_owned(),
             market: "US".to_owned(),
             explicit: false,
         }

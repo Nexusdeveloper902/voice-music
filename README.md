@@ -15,8 +15,10 @@ Working in `daemon/`:
 - Soloist WebSocket client for state, play/pause, next/previous, volume, seek, and `activate`.
 - Playback controller for BOOT `play_pause_or_last`, persisted last context, mute/unmute restore, and state confirmation.
 - ASR adapter that invokes the HIP `whisper-cli` and returns a transcript; end-to-end voice → parser → player path is tested with mocks. A live synthetic-speech test (`flite` → daemon → Whisper → parser → `config.set`) is also verified.
-- 46 unit tests and 3 integration tests passing.
+- 48 unit tests and 3 integration tests passing.
 - Live Soloist verification: logged in/active, play/pause, next/previous, playlist-context playback, queue add, and voice “move playback here” → `activate`. Idle RSS ~53 MB, CPU ~0.2%.
+- Live Web API verification: PKCE auth, refresh-token rotation, track/artist/playlist search, personal playlists, and voice playback of “The Rumbling by SiM”, “some music by Soda Stereo”, “add The Rumbling to the queue”, and “play my playlist Rock”.
+- ASR note: synthetic `flite` shows Small mishearing Spanish names (“El regreso” → “Aldamel regressor”) while Large-v3-turbo gets “El Regresso”; real user recordings are needed, and a warm persistent worker is still TODO.
 
 Verified locally:
 

@@ -630,6 +630,7 @@ unmute_default_percent = 30    # used only if the previous volume is unknown
 soloist_ws = "ws://127.0.0.1:9091"
 client_id = ""                 # Spotify Developer app client ID; not a secret
 redirect_uri = "http://127.0.0.1:8888/callback"
+tokens_file = "~/.local/share/voice-music/spotify_tokens.json"
 market = "US"
 explicit = false
 

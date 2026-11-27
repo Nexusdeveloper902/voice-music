@@ -8,6 +8,7 @@ use anyhow::Result;
 use crate::{
     asr::{AsrEngine, WhisperCliAsr},
     auth::ReplayCache,
+    catalog::SpotifyCatalog,
     config::{Config, expand_home},
     player::{PlaybackController, SoloistBackend},
     session::SessionRegistry,
@@ -20,6 +21,7 @@ pub struct AppState {
     pub sessions: Arc<SessionRegistry>,
     pub player: Arc<PlaybackController>,
     pub asr: Arc<dyn AsrEngine>,
+    pub catalog: Arc<SpotifyCatalog>,
     pub tts_enabled: AtomicBool,
 }
 
@@ -57,6 +59,7 @@ impl AppState {
     ) -> Arc<Self> {
         let sessions = Arc::new(SessionRegistry::new(config.daemon.max_sessions));
         let tts_enabled = AtomicBool::new(config.tts.enabled);
+        let catalog = Arc::new(SpotifyCatalog::new(&config.spotify));
         Arc::new(Self {
             config: Arc::new(config),
             psk: Arc::new(psk),
@@ -64,6 +67,7 @@ impl AppState {
             sessions,
             player,
             asr,
+            catalog,
             tts_enabled,
         })
     }
