@@ -209,7 +209,9 @@ esp_err_t voice_session_start(void) {
     buttons_set_callback(button_cb);
     audio_set_frame_callback(audio_frame_cb);
     ws_client_set_feedback_callback(feedback_cb);
-    ui_set("connecting", "Network");
+    if (!ws_client_ready()) {
+        ui_set("connecting", "Network");
+    }
 
     if (xTaskCreate(voice_task, "voice", 4096, NULL, 5, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
