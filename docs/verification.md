@@ -86,7 +86,10 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | Stock NVS retains `wifi`/`ssid` and `wifi`/`password` | [V] | Backup NVS strings; firmware reads the namespace read-only |
 | Firmware NVS credential read and Wi-Fi join on hardware | [V] | Flashed 2026-11-27; serial `connecting to SSID PEREZ`, WPA3-SAE H2E, RSSI -46, IP `192.168.40.221` |
 | Firmware WebSocket challenge/auth handshake on hardware | [V] | Serial `auth sent` → `authenticated; session=c9919c...`; daemon TCP ESTAB from `192.168.40.221` |
-| Hold-BOOT PCM streaming to daemon and ASR end-to-end on hardware | [U] | Implemented in `audio.c`/`voice_session.c`; pending physical test |
+| Hold-BOOT PCM streaming to daemon and ASR end-to-end on hardware | [V] | Board utterance “play The Rumbling by SiM” resolved and played; 59,200 samples captured |
+| PTT reset with 4 KB mic stack | [V] | Observed once while holding BOOT; moved TX frame off-stack and raised mic task to 8 KB; repeat PTT succeeded |
+| Board transcript for “play some music by Soda Stereo” | [V] | “Can you play some music by Soda Stereo?”; exact ASR, parser misclassified it as a track |
+| Artist-music parser regression | [V] | `play some music by X` now returns `PlayArtist`; 49 daemon tests pass |
 | OLED 5×7 status/feedback text on hardware | [U] | `ui ready` logged after SSD1306 init; visual confirmation and track text pending |
 
 ### 2.1 Pin map
