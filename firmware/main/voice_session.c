@@ -20,6 +20,13 @@ static const char *TAG = "voice";
 #define MAX_UTTERANCE_US 25000000
 #define WAKE_MAX_US 5000000
 #define WAKE_COMMAND_GRACE_US 3000000
+#define CONFIRM_MAX_US 6000000
+#define FOLLOWUP_GUARD_US 600000
+// Keep the microphone deaf for a moment after TTS drains so the tail of the
+// reply cannot retrigger the wake word.
+#define TTS_WAKE_GUARD_US 800000
+// Hold Vol+ this long to toggle voice and unload/reload the TTS model.
+#define TTS_TOGGLE_HOLD_US 1800000
 
 static volatile bool s_boot_down;
 static volatile bool s_release_pending;
@@ -27,11 +34,26 @@ static volatile bool s_hold_started;
 static int64_t s_press_us;
 static int64_t s_release_us;
 
+static volatile bool s_vol_up_down;
+static volatile bool s_vol_toggle_sent;
+static int64_t s_vol_up_press_us;
+
 static volatile bool s_utterance_active;
 static volatile bool s_wake_pending;
 static volatile bool s_vad_end_pending;
 static volatile bool s_wake_speech_seen;
 static bool s_wake_mode;
+static bool s_confirm_mode;
+static volatile bool s_confirm_pending;
+static volatile bool s_confirm_listen;
+static bool s_clarify_mode;
+static volatile bool s_clarify_pending;
+static volatile bool s_clarify_listen;
+static volatile bool s_followup_pending;
+static bool s_followup_mode;
+static uint32_t s_followup_duration_ms;
+static int64_t s_followup_until_us;
+static int64_t s_tts_guard_until_us;
 static bool s_session_open;
 static uint32_t s_utterance_id;
 static uint32_t s_sequence;
@@ -40,6 +62,109 @@ static int64_t s_utterance_start_us;
 
 static int s_tap_count;
 static int64_t s_tap_deadline;
+static int64_t s_error_clear_us;
+
+// The SSD1306 font is ASCII-only.  Fold UTF-8 accents (á, é, ñ, ü, …) to
+// their base letters instead of letting each byte render as '?'.
+static void ascii_fold(const char *src, char *dst, size_t cap) {
+    size_t used = 0;
+    while (*src != '\0' && used + 1 < cap) {
+        unsigned char c = (unsigned char)*src++;
+        if (c < 0x80) {
+            dst[used++] = (char)c;
+            continue;
+        }
+        unsigned int cp = 0;
+        int extra = 0;
+        if ((c & 0xE0) == 0xC0) {
+            cp = c & 0x1F;
+            extra = 1;
+        } else if ((c & 0xF0) == 0xE0) {
+            cp = c & 0x0F;
+            extra = 2;
+        } else if ((c & 0xF8) == 0xF0) {
+            cp = c & 0x07;
+            extra = 3;
+        } else {
+            continue;
+        }
+        bool ok = true;
+        for (int i = 0; i < extra; i++) {
+            if (((unsigned char)*src & 0xC0) != 0x80) {
+                ok = false;
+                break;
+            }
+            cp = (cp << 6) | ((unsigned char)*src & 0x3F);
+            src++;
+        }
+        if (!ok) {
+            continue;
+        }
+        char out = 0;
+        if (cp >= 0xC0 && cp <= 0xFF) {
+            if (cp <= 0xC5) out = 'A';
+            else if (cp == 0xC6) out = 'A';
+            else if (cp == 0xC7) out = 'C';
+            else if (cp <= 0xCB) out = 'E';
+            else if (cp <= 0xCF) out = 'I';
+            else if (cp == 0xD0) out = 'D';
+            else if (cp == 0xD1) out = 'N';
+            else if (cp <= 0xD6) out = 'O';
+            else if (cp == 0xD7) out = 'x';
+            else if (cp == 0xD8) out = 'O';
+            else if (cp <= 0xDC) out = 'U';
+            else if (cp == 0xDD) out = 'Y';
+            else if (cp == 0xDE) out = 'T';
+            else if (cp == 0xDF) out = 's';
+            else if (cp <= 0xE5) out = 'a';
+            else if (cp == 0xE6) out = 'a';
+            else if (cp == 0xE7) out = 'c';
+            else if (cp <= 0xEB) out = 'e';
+            else if (cp <= 0xEF) out = 'i';
+            else if (cp == 0xF0) out = 'd';
+            else if (cp == 0xF1) out = 'n';
+            else if (cp <= 0xF6) out = 'o';
+            else if (cp == 0xF7) out = '/';
+            else if (cp == 0xF8) out = 'o';
+            else if (cp <= 0xFC) out = 'u';
+            else if (cp <= 0xFE) out = 'y';
+            else out = 'y';
+        } else if (cp == 0x100 || cp == 0x102 || cp == 0x104) out = 'A';
+        else if (cp == 0x101 || cp == 0x103 || cp == 0x105) out = 'a';
+        else if (cp == 0x106 || cp == 0x108 || cp == 0x10A || cp == 0x10C) out = 'C';
+        else if (cp == 0x107 || cp == 0x109 || cp == 0x10B || cp == 0x10D) out = 'c';
+        else if (cp >= 0x10E && cp <= 0x111) out = (cp & 1) ? 'd' : 'D';
+        else if (cp >= 0x112 && cp <= 0x11B) out = (cp & 1) ? 'e' : 'E';
+        else if (cp >= 0x11C && cp <= 0x123) out = (cp & 1) ? 'g' : 'G';
+        else if (cp == 0x130) out = 'I';
+        else if (cp == 0x131) out = 'i';
+        else if (cp == 0x141 || cp == 0x13D) out = 'L';
+        else if (cp == 0x142 || cp == 0x13E) out = 'l';
+        else if (cp >= 0x143 && cp <= 0x148) out = (cp & 1) ? 'n' : 'N';
+        else if (cp == 0x152) out = 'O';
+        else if (cp == 0x153) out = 'o';
+        else if (cp >= 0x154 && cp <= 0x159) out = (cp & 1) ? 'r' : 'R';
+        else if (cp >= 0x15A && cp <= 0x161) out = (cp & 1) ? 's' : 'S';
+        else if (cp >= 0x162 && cp <= 0x167) out = (cp & 1) ? 't' : 'T';
+        else if (cp >= 0x168 && cp <= 0x173) out = (cp & 1) ? 'u' : 'U';
+        else if (cp >= 0x174 && cp <= 0x177) out = (cp & 1) ? 'w' : 'W';
+        else if (cp == 0x178) out = 'Y';
+        else if (cp >= 0x179 && cp <= 0x17E) out = (cp & 1) ? 'z' : 'Z';
+        else if (cp == 0xA0) out = ' ';
+        else if (cp == 0xBF) out = '?';
+        else if (cp == 0xA1) out = '!';
+        else if (cp == 0x2018 || cp == 0x2019) out = '\'';
+        else if (cp == 0x201C || cp == 0x201D) out = '"';
+        else if (cp == 0x2013 || cp == 0x2014) out = '-';
+        else if (cp == 0x2026) out = '.';
+        else if (cp == 0x20AC) out = 'E';
+        // Emoji / unknown scripts: drop rather than print a wall of '?'.
+        if (out != 0) {
+            dst[used++] = out;
+        }
+    }
+    dst[used] = '\0';
+}
 
 static void ui_set(const char *state, const char *body) {
     char title[24];
@@ -54,7 +179,26 @@ static void ui_set(const char *state, const char *body) {
         }
     }
     title[n] = '\0';
-    oled_show_status(title, body);
+    // Don't leave a transient error on the OLED forever.
+    if (state != NULL && strcmp(state, "error") == 0) {
+        s_error_clear_us = esp_timer_get_time() + 8000000;
+    } else {
+        s_error_clear_us = 0;
+    }
+    char body_ascii[128];
+    ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
+    oled_show_status(title, body_ascii);
+}
+
+static void play_voice_chime(bool engaged) {
+    if (audio_tts_active()) {
+        return;
+    }
+    // Do not let the chime or the user's immediate next phrase trigger the
+    // wake word. The guard also stops followup.end from re-arming early.
+    s_tts_guard_until_us = esp_timer_get_time() + 2000000;
+    wakeword_set_enabled(false);
+    audio_play_chime(engaged);
 }
 
 static void feedback_cb(const char *state, const char *text) {
@@ -73,8 +217,26 @@ static void feedback_cb(const char *state, const char *text) {
         s_session_open = false;
     } else if (strcmp(title, "thinking") == 0) {
         body = "Transcribing";
+    } else if (strcmp(title, "silent") == 0) {
+        // A dropped acknowledgement should return to READY without resetting
+        // the audio session (unlike the ready handshake).
+        title = "ready";
+        body = "Hold BOOT and speak";
     } else if (strcmp(title, "tts") == 0) {
         title = "voice";
+        if (body != NULL) {
+            // Rising chime for voice on, falling for voice off.
+            play_voice_chime(strncmp(body, "Voice on", 8) == 0);
+        }
+    } else if (strcmp(title, "confirm") == 0) {
+        // The spoken question plays first; the follow-up microphone window
+        // starts when the daemon sends tts.end.
+        s_confirm_pending = ws_client_tts_enabled();
+        s_confirm_listen = !s_confirm_pending;
+    } else if (strcmp(title, "clarify") == 0) {
+        // "What would you like to play?" — answer it without another wake.
+        s_clarify_pending = ws_client_tts_enabled();
+        s_clarify_listen = !s_clarify_pending;
     }
     ESP_LOGI(TAG, "ui %s: %s", title, body != NULL ? body : "");
     ui_set(title, body);
@@ -92,15 +254,26 @@ static void start_utterance(const char *reason) {
         s_sample_offset = 0;
         s_session_open = true;
     }
+    ws_client_abort_tts();
     s_utterance_id++;
     s_utterance_start_us = esp_timer_get_time();
     s_tap_count = 0;
 
     s_wake_mode = strcmp(reason, "wake") == 0;
-    s_wake_speech_seen = audio_vad_speech();
+    s_confirm_mode = strcmp(reason, "confirm") == 0;
+    s_clarify_mode = strcmp(reason, "clarify") == 0;
+    s_followup_mode = strcmp(reason, "followup") == 0;
+    // A confirmation/clarify/follow-up answer starts right after the spoken
+    // reply; any pre-roll would contain the reply itself.
+    s_wake_speech_seen =
+        (s_confirm_mode || s_clarify_mode || s_followup_mode) ? false
+                                                              : audio_vad_speech();
     s_vad_end_pending = false;
     wakeword_set_enabled(false);
-    const uint32_t pre_roll_ms = audio_preroll_ms();
+    const uint32_t pre_roll_ms =
+        (s_confirm_mode || s_clarify_mode || s_followup_mode)
+            ? 0
+            : audio_preroll_ms();
     const uint32_t wake_offset_ms = s_wake_mode ? pre_roll_ms : 0;
     if (ws_client_send_session_start(reason) != ESP_OK ||
         ws_client_send_utterance_start(s_utterance_id, pre_roll_ms,
@@ -114,7 +287,35 @@ static void start_utterance(const char *reason) {
     audio_set_streaming(true);
     ESP_LOGI(TAG, "utterance %lu started",
              (unsigned long)s_utterance_id);
-    ui_set("listening", "Release to send");
+    ui_set("listening", s_confirm_mode ? "Yes or no?"
+                       : s_clarify_mode ? "Say a song"
+                       : s_followup_mode ? "Listening"
+                                         : "Release to send");
+}
+
+void voice_session_notify_tts_done(void) {
+    if (s_confirm_pending) {
+        s_confirm_pending = false;
+        s_confirm_listen = true;
+        return;
+    }
+    if (s_clarify_pending) {
+        s_clarify_pending = false;
+        s_clarify_listen = true;
+        return;
+    }
+    if (s_followup_pending) {
+        s_followup_until_us = esp_timer_get_time() + FOLLOWUP_GUARD_US;
+        return;
+    }
+    if (!s_utterance_active) {
+        // Do not re-arm the wake word immediately: the last syllable / room
+        // tail of the reply can look like "Hey, real quick" to the model.
+        s_tts_guard_until_us = esp_timer_get_time() + TTS_WAKE_GUARD_US;
+        if (s_error_clear_us == 0) {
+            ui_set("ready", "Hold BOOT or say Hey, real quick");
+        }
+    }
 }
 
 static void end_utterance(const char *reason) {
@@ -123,19 +324,41 @@ static void end_utterance(const char *reason) {
     }
     s_utterance_active = false;
     audio_set_streaming(false);
-    if (ws_client_send_utterance_end(s_utterance_id, reason, s_sample_offset) !=
-        ESP_OK) {
+    // A silent confirmation window must not reach ASR: Whisper hallucinates
+    // phrases on near-silence ("¿Estás listo? Sí.").
+    const char *final_reason =
+        ((s_confirm_mode || s_clarify_mode || s_followup_mode) && !s_wake_speech_seen)
+            ? "no_speech"
+        : s_clarify_mode ? "clarify"
+        : s_followup_mode ? "followup"
+        : reason;
+    const bool was_followup = s_followup_mode;
+    const bool had_speech = s_wake_speech_seen;
+    if (ws_client_send_utterance_end(s_utterance_id, final_reason,
+                                     s_sample_offset) != ESP_OK) {
         ESP_LOGW(TAG, "failed to send utterance.end");
     }
     s_hold_started = false;
     s_wake_mode = false;
+    s_confirm_mode = false;
+    s_clarify_mode = false;
+    s_followup_mode = false;
     s_wake_speech_seen = false;
     s_vad_end_pending = false;
     wakeword_set_enabled(true);
     ESP_LOGI(TAG, "utterance %lu ended: %s (%lu samples)",
              (unsigned long)s_utterance_id, reason,
              (unsigned long)s_sample_offset);
-    ui_set("thinking", "Transcribing");
+    if (was_followup && !had_speech) {
+        s_followup_pending = false;
+        s_followup_until_us = 0;
+        ws_client_send_followup_end();
+    }
+    if (strcmp(final_reason, "no_speech") == 0) {
+        ui_set("ready", "Hold BOOT or say Hey, real quick");
+    } else {
+        ui_set("thinking", "Transcribing");
+    }
 }
 
 static void audio_frame_cb(const int16_t *samples, size_t count,
@@ -155,7 +378,11 @@ static void audio_frame_cb(const int16_t *samples, size_t count,
 static void vad_cb(bool speech) {
     ESP_LOGI(TAG, "VAD %s", speech ? "speech" : "silence");
     if (!speech) {
-        if (s_wake_mode && s_utterance_active && s_wake_speech_seen) {
+        if ((s_confirm_mode || s_clarify_mode || s_followup_mode) &&
+            s_utterance_active && s_wake_speech_seen) {
+            // A yes/no, clarify, or short control is closed on first silence.
+            s_vad_end_pending = true;
+        } else if (s_wake_mode && s_utterance_active && s_wake_speech_seen) {
             // People naturally pause between "Hey, real quick" and the
             // command. Do not close the utterance during that gap.
             if (esp_timer_get_time() - s_utterance_start_us >=
@@ -169,10 +396,46 @@ static void vad_cb(bool speech) {
 }
 
 static void button_cb(int id, bool pressed) {
-    if (id != BUTTON_BOOT) {
-        return; // Volume is voice-only by design.
-    }
     const int64_t now = esp_timer_get_time();
+    if (id == BUTTON_VOL_UP || id == BUTTON_VOL_DOWN) {
+        if (id == BUTTON_VOL_UP) {
+            if (pressed) {
+                // Defer the volume step until release: a long hold is the
+                // voice on/off toggle and should not also change volume.
+                s_vol_up_down = true;
+                s_vol_up_press_us = now;
+                s_vol_toggle_sent = false;
+                return;
+            }
+            s_vol_up_down = false;
+            if (s_vol_toggle_sent) {
+                return;
+            }
+            if (!ws_client_ready()) {
+                ui_set("offline", "Daemon not ready");
+                return;
+            }
+            if (ws_client_send_media("volume_up") != ESP_OK) {
+                ui_set("error", "Send failed");
+            }
+            return;
+        }
+        if (!pressed) {
+            return;
+        }
+        if (!ws_client_ready()) {
+            ui_set("offline", "Daemon not ready");
+            return;
+        }
+        ESP_LOGI(TAG, "VOL button -> volume_down");
+        if (ws_client_send_media("volume_down") != ESP_OK) {
+            ui_set("error", "Send failed");
+        }
+        return;
+    }
+    if (id != BUTTON_BOOT) {
+        return; // Volume and voice toggle are handled above.
+    }
     if (pressed) {
         s_press_us = now;
         s_boot_down = true;
@@ -207,10 +470,79 @@ static void voice_task(void *arg) {
     while (true) {
         const int64_t now = esp_timer_get_time();
 
+        // The speaker feeds the microphone: never listen to our own reply.
+        if (audio_tts_active()) {
+            wakeword_set_enabled(false);
+        } else if (s_tts_guard_until_us != 0 && now >= s_tts_guard_until_us) {
+            s_tts_guard_until_us = 0;
+            if (!s_utterance_active && !s_confirm_listen &&
+                !s_clarify_listen && !s_followup_pending) {
+                wakeword_set_enabled(true);
+            }
+        }
+
+        if (s_error_clear_us != 0 && now >= s_error_clear_us &&
+            !s_utterance_active && !audio_tts_active()) {
+            s_error_clear_us = 0;
+            wakeword_set_enabled(true);
+            ui_set("ready", "Hold BOOT or say Hey, real quick");
+        }
+
+        // Vol+ held for ~1.8 s toggles voice on/off. The single volume step
+        // from the initial press is harmless.
+        if (s_vol_up_down && !s_vol_toggle_sent &&
+            now - s_vol_up_press_us >= TTS_TOGGLE_HOLD_US) {
+            s_vol_toggle_sent = true;
+            if (ws_client_ready()) {
+                ESP_LOGI(TAG, "VOL+ hold -> toggle TTS");
+                if (ws_client_send_media("toggle_tts") != ESP_OK) {
+                    ui_set("error", "Send failed");
+                } else {
+                    ui_set("voice", "Toggling voice");
+                }
+            } else {
+                ui_set("offline", "Daemon not ready");
+            }
+        }
+
         if (s_wake_pending && !s_utterance_active && !s_boot_down &&
             ws_client_ready()) {
             s_wake_pending = false;
             start_utterance("wake");
+        }
+
+        if (s_confirm_listen && !s_utterance_active && !s_boot_down &&
+            ws_client_ready()) {
+            s_confirm_listen = false;
+            start_utterance("confirm");
+        }
+
+        if (s_clarify_listen && !s_utterance_active && !s_boot_down &&
+            ws_client_ready()) {
+            s_clarify_listen = false;
+            start_utterance("clarify");
+        }
+
+        if (s_followup_pending && !s_utterance_active && !s_boot_down &&
+            ws_client_ready()) {
+            if (audio_tts_active()) {
+                // Wait for the reply to drain; tts.done sets the guard.
+            } else {
+                if (s_followup_until_us == 0) {
+                    s_followup_until_us = now + FOLLOWUP_GUARD_US;
+                }
+                if (now >= s_followup_until_us) {
+                    s_followup_pending = false;
+                    s_followup_until_us = 0;
+                    start_utterance("followup");
+                }
+            }
+        }
+
+        if (s_boot_down && s_followup_pending) {
+            s_followup_pending = false;
+            s_followup_until_us = 0;
+            ws_client_send_followup_end();
         }
 
         if (s_boot_down && !s_hold_started && !s_utterance_active &&
@@ -227,7 +559,15 @@ static void voice_task(void *arg) {
         if (s_utterance_active) {
             if (s_boot_down && now - s_utterance_start_us > MAX_UTTERANCE_US) {
                 end_utterance("max_duration");
-            } else if (!s_boot_down && !s_wake_mode) {
+            } else if ((s_confirm_mode || s_clarify_mode) &&
+                       now - s_utterance_start_us > CONFIRM_MAX_US) {
+                end_utterance(s_clarify_mode ? "clarify_timeout" : "confirm_timeout");
+            } else if (s_followup_mode &&
+                       now - s_utterance_start_us >
+                           (int64_t)s_followup_duration_ms * 1000) {
+                end_utterance("followup_timeout");
+            } else if (!s_boot_down && !s_wake_mode && !s_confirm_mode &&
+                       !s_clarify_mode && !s_followup_mode) {
                 end_utterance("button_release");
             } else if (s_wake_mode &&
                        now - s_utterance_start_us > WAKE_MAX_US) {
@@ -259,11 +599,33 @@ static void voice_task(void *arg) {
 
 void voice_session_notify_wake(void) { s_wake_pending = true; }
 
+void voice_session_followup_start(uint32_t duration_ms) {
+    s_followup_pending = true;
+    s_followup_duration_ms = duration_ms ? duration_ms : 8000;
+    s_followup_until_us = 0;
+    wakeword_set_enabled(false);
+    ESP_LOGI(TAG, "follow-up window armed (%lu ms)",
+             (unsigned long)s_followup_duration_ms);
+}
+
+void voice_session_followup_end(void) {
+    s_followup_pending = false;
+    s_followup_until_us = 0;
+    if (!s_utterance_active && !audio_tts_active() && !s_confirm_pending &&
+        !s_clarify_pending && s_tts_guard_until_us == 0) {
+        wakeword_set_enabled(true);
+        if (s_error_clear_us == 0) {
+            ui_set("ready", "Hold BOOT or say Hey, real quick");
+        }
+    }
+}
+
 esp_err_t voice_session_start(void) {
     buttons_set_callback(button_cb);
     audio_set_frame_callback(audio_frame_cb);
     audio_set_vad_callback(vad_cb);
     ws_client_set_feedback_callback(feedback_cb);
+    ws_client_set_tts_callback(voice_session_notify_tts_done);
     if (!ws_client_ready()) {
         ui_set("connecting", "Network");
     }

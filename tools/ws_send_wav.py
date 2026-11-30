@@ -61,7 +61,7 @@ def main() -> int:
     parser.add_argument("wav", type=Path)
     parser.add_argument("--url", default="ws://127.0.0.1:8765")
     parser.add_argument("--psk-file", type=Path, default=Path.home() / ".config/voice-music/psk")
-    parser.add_argument("--device-id", default="xh-s3e-ai-84c7bb59840c")
+    parser.add_argument("--device-id", default="dev-device")
     args = parser.parse_args()
 
     with wave.open(str(args.wav), "rb") as wav:

@@ -40,7 +40,7 @@ Legend:
 | `ggml-small.bin` and `ggml-large-v3-turbo.bin` are downloaded | [V] | `~/src/whisper.cpp/models/` |
 | Spotify Soloist 1.4.0.23 x86_64 is installed at `~/apps/soloist/soloist` | [V] | `soloist --version` |
 | Soloist WS runs on `127.0.0.1:9091`; API key stored with `setup-api-key` | [V] | `soloist ctl status`; no key in `ps` |
-| Soloist mDNS advertises `192.168.40.30`, not a Docker bridge address | [V] | `avahi-browse -rt _spotify-connect._tcp` with `scripts/run-soloist.sh` |
+| Soloist mDNS advertises the LAN address, not a Docker bridge address | [V] | `avahi-browse -rt _spotify-connect._tcp` with `scripts/run-soloist.sh` |
 | Soloist has no CLI option to select the mDNS interface | [V] | Official CLI docs; upstream issue; local `getifaddrs` shim used |
 | Live daemon handshake/ping/session end work against the running daemon | [V] | Python WS client with the provisioned PSK |
 | `media next` returns `spotify_not_logged_in` until Soloist is logged in | [V] | Live daemon test; no false playback claim |
@@ -84,8 +84,8 @@ The board is physically connected over USB Serial/JTAG at `/dev/ttyACM0`.
 | The microphone produces live samples in the bring-up firmware | [V] | `mic dc/ac_rms/min/max` logs; ~1.5–2.5k AC RMS quiet |
 | Firmware Wi-Fi/WebSocket transport builds cleanly | [V] | ESP-IDF v5.5.6; `espressif/esp_websocket_client` 1.8.0; app image 0xedb90 bytes |
 | Stock NVS retains `wifi`/`ssid` and `wifi`/`password` | [V] | Backup NVS strings; firmware reads the namespace read-only |
-| Firmware NVS credential read and Wi-Fi join on hardware | [V] | Flashed 2026-11-27; serial `connecting to SSID PEREZ`, WPA3-SAE H2E, RSSI -46, IP `192.168.40.221` |
-| Firmware WebSocket challenge/auth handshake on hardware | [V] | Serial `auth sent` → `authenticated; session=c9919c...`; daemon TCP ESTAB from `192.168.40.221` |
+| Firmware NVS credential read and Wi-Fi join on hardware | [V] | Flashed 2026-11-27; serial shows a WPA3-SAE H2E join with RSSI -46 |
+| Firmware WebSocket challenge/auth handshake on hardware | [V] | Serial `auth sent` → `authenticated; session=...`; daemon TCP established |
 | Hold-BOOT PCM streaming to daemon and ASR end-to-end on hardware | [V] | Board utterance “play The Rumbling by SiM” resolved and played; 59,200 samples captured |
 | PTT reset with 4 KB mic stack | [V] | Observed once while holding BOOT; moved TX frame off-stack and raised mic task to 8 KB; repeat PTT succeeded |
 | Board transcript for “play some music by Soda Stereo” | [V] | “Can you play some music by Soda Stereo?”; exact ASR, parser misclassified it as a track |
@@ -164,7 +164,7 @@ The GitHub issue claiming the mic pins are unknown is contradicted by the workin
 | Picovoice Porcupine can generate custom keyword models from text | [S] | Vendor docs; ESP32-S3 support and licensing [U] |
 | ESP-SR WakeNet supports fixed stock phrases and paid custom WakeNet models | [S] | Espressif ESP-SR docs; exact stock model set depends on version |
 | Spotify Web API `/v1/search` is usable by a newly created Developer app with user OAuth in 2026 | [V] | Live PKCE token; track/album/artist/playlist search returned 200 |
-| Spotify Web API supports personal playlist access with `playlist-read-private` | [V] | `/me/playlists` returned Musica, Music, Rock🎸, etc. |
+| Spotify Web API supports personal playlist access with `playlist-read-private` | [V] | `/me/playlists` returned the user’s private playlists |
 | Spotify Web API can control playback on the Soloist device | [V] | `PUT /me/player/play` with a device ID/context returned 204 and played |
 | PKCE refresh-token flow works and stores rotated tokens with mode 0600 | [V] | Forced `expires_at=0`; next request refreshed and persisted |
 | Spotify Web API can clear the queue | [U] | Likely not supported; verify before promising the command |

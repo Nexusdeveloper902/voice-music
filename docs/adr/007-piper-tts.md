@@ -1,6 +1,8 @@
 # ADR-007: Optional Piper TTS with voice enable/disable
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-010](010-qwen-tts-offload-toggle.md). The Piper
+fallback remains, but Qwen3-TTS is now the primary engine and the hardware
+toggle/offload behavior is in ADR-010.
 
 ## Context
 

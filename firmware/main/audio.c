@@ -7,8 +7,10 @@
 #include "board_xh_s3e_ai.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
 #include "wakeword.h"
@@ -144,6 +146,199 @@ esp_err_t audio_init(void) {
     return ESP_OK;
 }
 
+// TTS is buffered: the WebSocket task only appends, and a dedicated task
+// drains at the I2S rate. This absorbs network jitter (the docs require a
+// 200-500 ms device buffer).
+#define TTS_RATE_MAX 24000
+#define TTS_RING_SAMPLES (TTS_RATE_MAX * 2) // 2 s
+#define TTS_PREBUFFER_SAMPLES (TTS_RATE_MAX / 5) // 200 ms
+#define TTS_CHUNK 480
+
+static int16_t *s_tts_ring;
+static size_t s_tts_head;
+static size_t s_tts_tail;
+static size_t s_tts_count;
+static SemaphoreHandle_t s_tts_lock;
+static TaskHandle_t s_tts_task;
+static audio_tts_done_cb_t s_tts_done_cb;
+static volatile bool s_tts_active;
+static volatile bool s_tts_end;
+static volatile bool s_tts_abort;
+
+static void tts_write_i2s(const int16_t *pcm, size_t count) {
+    static int32_t samples[TTS_CHUNK];
+    for (size_t i = 0; i < count; i++) {
+        samples[i] = (int32_t)pcm[i] * 65536;
+    }
+    size_t written = 0;
+    esp_err_t err = i2s_channel_write(s_tx, samples, count * sizeof(int32_t),
+                                      &written, pdMS_TO_TICKS(1000));
+    if (err != ESP_OK && err != ESP_ERR_TIMEOUT) {
+        ESP_LOGW(TAG, "tts write failed: %s", esp_err_to_name(err));
+    }
+}
+
+static size_t tts_pop(int16_t *out, size_t want) {
+    if (s_tts_lock == NULL ||
+        xSemaphoreTake(s_tts_lock, pdMS_TO_TICKS(50)) != pdTRUE) {
+        return 0;
+    }
+    size_t n = s_tts_count < want ? s_tts_count : want;
+    for (size_t i = 0; i < n; i++) {
+        out[i] = s_tts_ring[s_tts_tail];
+        s_tts_tail = (s_tts_tail + 1) % TTS_RING_SAMPLES;
+    }
+    s_tts_count -= n;
+    xSemaphoreGive(s_tts_lock);
+    return n;
+}
+
+static void tts_task(void *arg) {
+    (void)arg;
+    int16_t chunk[TTS_CHUNK];
+    while (true) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        if (!s_tts_active) {
+            continue;
+        }
+        // Wait for a 200 ms cushion before starting the I2S clock drain.
+        while (s_tts_active && !s_tts_end &&
+               s_tts_count < TTS_PREBUFFER_SAMPLES) {
+            vTaskDelay(pdMS_TO_TICKS(5));
+        }
+        while (s_tts_active) {
+            size_t n = tts_pop(chunk, TTS_CHUNK);
+            if (n == 0) {
+                if (s_tts_end) {
+                    break;
+                }
+                // Underrun mid-reply: keep the clock fed with silence.
+                memset(chunk, 0, sizeof(chunk));
+                n = TTS_CHUNK;
+            }
+            tts_write_i2s(chunk, n);
+        }
+        vTaskDelay(pdMS_TO_TICKS(60));
+        i2s_channel_disable(s_tx);
+        audio_amp_shutdown();
+        i2s_std_clk_config_t clk =
+            I2S_STD_CLK_DEFAULT_CONFIG(BOARD_AUDIO_OUTPUT_RATE);
+        i2s_channel_reconfig_std_clock(s_tx, &clk);
+        s_tts_active = false;
+        ESP_LOGI(TAG, "tts playback finished");
+        if (s_tts_done_cb != NULL && !s_tts_abort) {
+            s_tts_done_cb();
+        }
+        s_tts_abort = false;
+    }
+}
+
+bool audio_tts_active(void) { return s_tts_active; }
+
+void audio_tts_set_done_callback(audio_tts_done_cb_t callback) {
+    s_tts_done_cb = callback;
+}
+
+esp_err_t audio_tts_start(uint32_t sample_rate) {
+    if (s_tx == NULL) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (s_tts_ring == NULL) {
+        s_tts_ring = heap_caps_malloc(TTS_RING_SAMPLES * sizeof(int16_t),
+                                      MALLOC_CAP_SPIRAM);
+        if (s_tts_ring == NULL) {
+            ESP_LOGE(TAG, "tts ring allocation failed");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    if (s_tts_lock == NULL) {
+        s_tts_lock = xSemaphoreCreateMutex();
+        if (s_tts_lock == NULL) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    if (s_tts_task == NULL &&
+        xTaskCreate(tts_task, "tts", 6144, NULL, 5, &s_tts_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    if (s_tts_active) {
+        return ESP_OK;
+    }
+    audio_amp_shutdown();
+    i2s_std_clk_config_t clk = I2S_STD_CLK_DEFAULT_CONFIG(sample_rate);
+    esp_err_t err = i2s_channel_reconfig_std_clock(s_tx, &clk);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "tts clock reconfig failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    gpio_set_level(BOARD_AMP_EN_GPIO, 1);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    err = i2s_channel_enable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "tts enable failed: %s", esp_err_to_name(err));
+        audio_amp_shutdown();
+        return err;
+    }
+    s_tts_head = 0;
+    s_tts_tail = 0;
+    s_tts_count = 0;
+    s_tts_end = false;
+    s_tts_abort = false;
+    s_tts_active = true;
+    xTaskNotifyGive(s_tts_task);
+    ESP_LOGI(TAG, "tts playback started at %lu Hz", (unsigned long)sample_rate);
+    return ESP_OK;
+}
+
+esp_err_t audio_tts_write(const int16_t *pcm, size_t count) {
+    if (!s_tts_active || s_tts_lock == NULL || pcm == NULL || count == 0) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (xSemaphoreTake(s_tts_lock, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+    size_t free = TTS_RING_SAMPLES - s_tts_count;
+    size_t n = count < free ? count : free;
+    for (size_t i = 0; i < n; i++) {
+        s_tts_ring[s_tts_head] = pcm[i];
+        s_tts_head = (s_tts_head + 1) % TTS_RING_SAMPLES;
+    }
+    s_tts_count += n;
+    xSemaphoreGive(s_tts_lock);
+    if (n < count) {
+        ESP_LOGW(TAG, "tts ring full; dropped %lu samples",
+                 (unsigned long)(count - n));
+    }
+    if (s_tts_task != NULL) {
+        xTaskNotifyGive(s_tts_task);
+    }
+    return n == count ? ESP_OK : ESP_ERR_NO_MEM;
+}
+
+void audio_tts_end(void) {
+    s_tts_end = true;
+    if (s_tts_task != NULL) {
+        xTaskNotifyGive(s_tts_task);
+    }
+}
+
+void audio_tts_stop(void) {
+    if (!s_tts_active) {
+        return;
+    }
+    s_tts_abort = true;
+    s_tts_active = false;
+    if (s_tts_lock != NULL &&
+        xSemaphoreTake(s_tts_lock, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_tts_count = 0;
+        xSemaphoreGive(s_tts_lock);
+    }
+    if (s_tts_task != NULL) {
+        xTaskNotifyGive(s_tts_task);
+    }
+    ESP_LOGI(TAG, "tts playback stopped");
+}
+
 void audio_play_beep(void) {
     if (s_tx == NULL) {
         return;
@@ -178,6 +373,57 @@ void audio_play_beep(void) {
     err = i2s_channel_disable(s_tx);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "beep disable failed: %s", esp_err_to_name(err));
+    }
+    audio_amp_shutdown();
+}
+
+/// Two short tones: rising for voice on, falling for voice off.  This is a
+/// local chime, so it still works when the TTS model server is stopped.
+void audio_play_chime(bool engaged) {
+    if (s_tx == NULL) {
+        return;
+    }
+    enum { SAMPLES = 3200, SEG1 = 1440, GAP = 160 };
+    static int32_t samples[SAMPLES];
+    const double two_pi = 6.283185307179586;
+    const double f1 = engaged ? 660.0 : 880.0;
+    const double f2 = engaged ? 880.0 : 660.0;
+
+    for (int i = 0; i < SAMPLES; i++) {
+        double value = 0.0;
+        if (i < SEG1) {
+            const double ramp = i < 80 ? i / 80.0
+                                       : (SEG1 - i < 80 ? (SEG1 - i) / 80.0 : 1.0);
+            value = sin(two_pi * f1 * i / BOARD_AUDIO_OUTPUT_RATE) * ramp;
+        } else if (i >= SEG1 + GAP) {
+            const int pos = i - (SEG1 + GAP);
+            const int len = SAMPLES - (SEG1 + GAP);
+            const double ramp = pos < 80 ? pos / 80.0
+                                         : (len - pos < 80 ? (len - pos) / 80.0 : 1.0);
+            value = sin(two_pi * f2 * pos / BOARD_AUDIO_OUTPUT_RATE) * ramp;
+        }
+        samples[i] = (int32_t)(value * 3000.0) * 65536;
+    }
+
+    audio_amp_shutdown();
+    gpio_set_level(BOARD_AMP_EN_GPIO, 1);
+    vTaskDelay(pdMS_TO_TICKS(10));
+    esp_err_t err = i2s_channel_enable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "chime enable failed: %s", esp_err_to_name(err));
+        audio_amp_shutdown();
+        return;
+    }
+    size_t written = 0;
+    err = i2s_channel_write(s_tx, samples, sizeof(samples), &written,
+                            pdMS_TO_TICKS(1000));
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "chime write failed: %s", esp_err_to_name(err));
+    }
+    vTaskDelay(pdMS_TO_TICKS(250));
+    err = i2s_channel_disable(s_tx);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "chime disable failed: %s", esp_err_to_name(err));
     }
     audio_amp_shutdown();
 }
@@ -349,3 +595,28 @@ uint32_t audio_preroll_ms(void) {
 }
 
 bool audio_vad_speech(void) { return s_vad_speech; }
+
+/// True when the last pre-roll second contains sustained speech. Used to
+/// reject a wake-word hit caused by a short click/breath in the silence just
+/// before a command.
+bool audio_preroll_has_speech(int min_frames) {
+    const int total = s_preroll_count;
+    if (total <= 0 || min_frames <= 0) {
+        return false;
+    }
+    const int start = (s_preroll_head - total + PREROLL_FRAMES) % PREROLL_FRAMES;
+    int speech_frames = 0;
+    for (int i = 0; i < total; i++) {
+        const int16_t *frame = s_preroll[(start + i) % PREROLL_FRAMES];
+        int64_t sum = 0;
+        for (int j = 0; j < FRAME_SAMPLES; j++) {
+            const int32_t value = frame[j];
+            sum += value * value;
+        }
+        const double rms = sqrt((double)sum / FRAME_SAMPLES);
+        if (rms >= VAD_ON_RMS) {
+            speech_frames++;
+        }
+    }
+    return speech_frames >= min_frames;
+}

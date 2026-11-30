@@ -41,6 +41,32 @@ impl SessionRegistry {
                 true,
             ));
         }
+        Self::insert_locked(self, &mut inner, device_id)
+    }
+
+    /// Claim a device that still has a lease from a connection that has not
+    /// been reaped yet. The new TCP connection wins; the old handler's lease
+    /// drop will not disturb the replacement (see SessionLease::drop).
+    pub fn begin_replacing(
+        self: &Arc<Self>,
+        device_id: &str,
+    ) -> Result<SessionLease, ProtocolError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if let Some(old) = inner.by_device.remove(device_id) {
+            inner.by_id.remove(&old);
+        }
+        Self::insert_locked(self, &mut inner, device_id)
+    }
+
+    fn insert_locked(
+        self: &Arc<Self>,
+        inner: &mut RegistryInner,
+        device_id: &str,
+    ) -> Result<SessionLease, ProtocolError> {
         if inner.by_id.len() >= self.max_sessions {
             return Err(ProtocolError::new(
                 "too_many_sessions",
@@ -95,7 +121,13 @@ impl Drop for SessionLease {
             .inner
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        inner.by_device.remove(&self.device_id);
+        // A replacement lease may have taken over this device. Only remove the
+        // device mapping if it still points at this lease.
+        if inner.by_device.get(&self.device_id).map(String::as_str)
+            == Some(self.session_id.as_str())
+        {
+            inner.by_device.remove(&self.device_id);
+        }
         inner.by_id.remove(&self.session_id);
     }
 }

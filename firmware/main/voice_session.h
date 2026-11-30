@@ -8,6 +8,8 @@ extern "C" {
 
 esp_err_t voice_session_start(void);
 void voice_session_notify_wake(void);
+void voice_session_followup_start(uint32_t duration_ms);
+void voice_session_followup_end(void);
 
 #ifdef __cplusplus
 }

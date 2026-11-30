@@ -152,6 +152,12 @@ pub struct AudioConfig {
     pub max_utterance_ms: u32,
     pub session_idle_ms: u32,
     pub max_buffer_ms: u32,
+    /// Open an 8 s no-wake control window after commands.  Disabled when the
+    /// room has music/singing the microphone can mistake for commands.
+    pub followup_enabled: bool,
+    /// Lower music volume while the 8 s follow-up window listens. Disable for
+    /// headphones (the microphone does not hear the headphones).
+    pub followup_duck: bool,
 }
 
 impl Default for AudioConfig {
@@ -165,6 +171,8 @@ impl Default for AudioConfig {
             max_utterance_ms: 30_000,
             session_idle_ms: 20_000,
             max_buffer_ms: 60_000,
+            followup_enabled: false,
+            followup_duck: true,
         }
     }
 }
@@ -184,6 +192,10 @@ pub struct AsrConfig {
     pub threads: u32,
     pub language: String,
     pub prompt: String,
+    /// Household artists used to correct near-miss ASR spellings. Not sent
+    /// to Whisper; a long prompt biases the decoder toward English.
+    #[serde(default)]
+    pub known_artists: Vec<String>,
     pub use_gpu: bool,
     pub timeout_ms: u64,
     pub idle_unload_ms: u64,
@@ -205,6 +217,7 @@ impl Default for AsrConfig {
             threads: 4,
             language: "en".to_owned(),
             prompt: String::new(),
+            known_artists: Vec::new(),
             use_gpu: true,
             timeout_ms: 60_000,
             idle_unload_ms: 300_000,
@@ -273,8 +286,29 @@ impl Default for SemanticConfig {
 #[serde(default)]
 pub struct TtsConfig {
     pub enabled: bool,
+    /// "qwen" (code-switching server) or "piper".
     pub engine: String,
+    /// Qwen3-TTS OpenAI-compatible endpoint.
+    pub url: String,
+    /// "auto" lets Qwen code-switch between Spanish and English.
+    pub language: String,
+    /// Piper executable, used as the fallback engine.
+    pub command: String,
+    /// Piper `.onnx` voice model. Empty derives it from `piper_voice`.
+    pub model: String,
+    /// Qwen speaker name ("serena", "vivian", ...).
     pub voice: String,
+    /// systemd user unit stopped when voice is disabled (frees the model).
+    pub service: String,
+    /// Persisted runtime on/off state, so an on-device toggle survives restarts.
+    pub state_file: String,
+    /// Piper voice used when the Qwen server is unavailable.
+    pub piper_voice: String,
+    pub fallback_piper: bool,
+    /// Cache directory for synthesized Qwen audio.
+    pub cache_dir: String,
+    /// Qwen speaking rate (>1 is faster).
+    pub speed: f32,
     pub sample_rate: u32,
     pub max_chars: usize,
     pub barge_in: bool,
@@ -284,8 +318,18 @@ impl Default for TtsConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            engine: "piper".to_owned(),
-            voice: "en_US-lessac-medium".to_owned(),
+            engine: "qwen".to_owned(),
+            url: "http://127.0.0.1:8870/v1/audio/speech".to_owned(),
+            language: "auto".to_owned(),
+            command: "~/.local/opt/piper/piper".to_owned(),
+            model: String::new(),
+            voice: "serena".to_owned(),
+            service: "voice-music-tts.service".to_owned(),
+            state_file: "~/.local/state/voice-music/tts_enabled".to_owned(),
+            piper_voice: "es_MX-claude-high".to_owned(),
+            fallback_piper: true,
+            cache_dir: "~/.cache/voice-music/tts".to_owned(),
+            speed: 1.1,
             sample_rate: 24_000,
             max_chars: 300,
             barge_in: true,
@@ -388,7 +432,7 @@ mod tests {
             r#"
 [daemon]
 bind = "127.0.0.1:8765"
-device_allowlist = ["xh-s3e-ai-84c7bb59840c"]
+device_allowlist = ["test-device"]
 max_sessions = 1
 
 [audio]

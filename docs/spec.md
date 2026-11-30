@@ -3,7 +3,7 @@
 **Status:** Draft v0.4 — architecture and technical investigation only. No production implementation yet.
 **Date:** 2026-11-27
 **v0.4 changes:** optional embedding intent router for no-slot command paraphrases added as a Phase 2 experiment; parser remains first, and the LLM keeps entity/slot extraction.
-**v0.3 changes:** wake phrase “Hey, real quick”; BOOT media gestures (1 tap = play/pause or resume last context, 2 = next, 3 = previous); volume is voice-only (Vol+/− unbound); TTS is enabled/disabled by voice, with no hardware TTS toggle.
+**v0.3 changes:** wake phrase “Hey, real quick”; BOOT media gestures (1 tap = play/pause or resume last context, 2 = next, 3 = previous); TTS is enabled/disabled by voice. **v0.4 changes:** Vol+/− adjust volume; hold Vol+ for ~1.8 s toggles TTS, stopping the model server and freeing its RAM/VRAM; the runtime choice persists across restarts.
 **Target:** ESP32-S3 `XH-S3E-AI V1.0` voice terminal + Arch Linux desktop
 **Companion document:** [`verification.md`](verification.md) — verified facts, sources, assumptions, unknowns.
 
@@ -482,7 +482,7 @@ Behavior:
   5. Else → report “nothing to resume” on the OLED; do not claim success.
 - The daemon persists the last successfully started context (playlist, album, or artist) in `last_context.json`. When the user says “play my playlist Coding”, that playlist becomes the last context; one tap after idle resumes it. This is what “last playlist” means in practice.
 - If the last context is unavailable (deleted playlist, expired URI, auth error), fall back to `default_playlist_uri` once, then report “nothing to resume”; do not loop.
-- Volume is voice-only: “volume up”, “volume down”, “volume 40”, “louder”, “quieter”, “mute”, “unmute”. The Vol+/− buttons are intentionally unbound.
+- Volume: “volume up”, “volume down”, “volume 40”, “louder”, “quieter”, “mute”, “unmute”, or the Vol+/− buttons. Holding Vol+ for ~1.8 s toggles TTS and unloads the model.
 - TTS is voice-controlled, not a button gesture: “disable your voice” / “enable your voice” (see §7.10 and §15).
 - Long-press BOOT remains a PTT recovery path; it does not interfere with tap gestures. Remove it if the user wants only the three tap gestures.
 - If the daemon is disconnected, buttons show an error; they do not pretend to control playback.
@@ -568,7 +568,7 @@ Example `~/.config/voice-music/config.toml`:
 ```toml
 [daemon]
 bind = "0.0.0.0:8765"          # LAN only; firewall restricted
-device_allowlist = ["xh-s3e-ai-84c7bb59840c"]
+device_allowlist = ["esp32-s3-device-id"]
 max_sessions = 1
 log_level = "info"
 
@@ -643,7 +643,7 @@ follow_default_sink = true
 bypass_easyeffects = true
 ```
 
-Both the GPU and CPU LLM are loaded on demand; the GPU is preferred when it has free VRAM. No resident CPU LLM by default, so the idle-memory target still holds. The Vol+/− buttons are unbound; volume is controlled only by voice. `[controls]` values are firmware build constants (the tap recognizer runs on the ESP32) and are recorded here for build/test parity; they are not hot-reloaded. The semantic router is disabled until the Phase 2 gate; if its model is missing or fails, the daemon falls back to parser + LLM.
+Both the GPU and CPU LLM are loaded on demand; the GPU is preferred when it has free VRAM. No resident CPU LLM by default, so the idle-memory target still holds. Vol+/− adjust volume; holding Vol+ for ~1.8 s toggles TTS and stops the TTS model service. `[controls]` values are firmware build constants (the tap recognizer runs on the ESP32) and are recorded here for build/test parity; they are not hot-reloaded. The semantic router is disabled until the Phase 2 gate; if its model is missing or fails, the daemon falls back to parser + LLM.
 
 Secrets are not in this file:
 
@@ -1616,7 +1616,7 @@ Evaluation and gate:
 - **Unit:** protocol codec, state machines, parser, semantic-router label mapping/no-slot guard/thresholds, resolver scoring, config validation.
 - **Property:** arbitrary byte sequences, malformed JSON, sequence gaps, oversized frames, timestamp jumps.
 - **Integration:** mock WS device, mock Soloist WS, mock Spotify HTTP (WireMock), mock ASR worker, mock semantic router, golden WAVs.
-- **Hardware-in-the-loop:** real ESP32, real Wi-Fi, real OLED/buttons, real mic; BOOT 1/2/3-tap gestures, Vol+/− unbound, TTS disable/enable, OLED state.
+- **Hardware-in-the-loop:** real ESP32, real Wi-Fi, real OLED/buttons, real mic; BOOT 1/2/3-tap gestures, Vol+/− volume, hold-Vol+ TTS toggle, TTS disable/enable, OLED state.
 - **Soak:** 24 h with periodic sessions, reconnects, and Spotify state changes.
 
 ### 17.2 Corpus
@@ -1656,7 +1656,7 @@ The user can provide 100+ recordings. Proposed protocol:
   "language": "en",
   "condition": "quiet_headphones",
   "distance_m": 0.5,
-  "device": "xh-s3e-ai-84c7bb59840c",
+  "device": "esp32-s3-device-id",
   "notes": ""
 }
 ```
@@ -1800,7 +1800,7 @@ Resolved by the user on 2026-11-27:
 |---|---|
 | Wake phrase | **“Hey, real quick”**, provisional; retrain a longer phrase if false accepts are too high |
 | Wake-word route | microWakeWord for “Hey, real quick”; stock WakeNet/PTT fallback |
-| Button mapping | BOOT: 1 tap = play/pause or last context; 2 taps = next; 3 taps = previous; long press = PTT. Vol+/− unbound. |
+| Button mapping | BOOT: 1 tap = play/pause or last context; 2 taps = next; 3 taps = previous; long press = PTT. Vol+/− = volume; hold Vol+ ≈1.8 s = toggle TTS/unload model. |
 | Volume | Voice-only: up/down/set/mute/unmute. No physical volume buttons. |
 | TTS | Piper, default on; voice enable/disable (“disable your voice” / “you can talk again”); OLED-only fallback |
 | Phone transfer | Voice “move playback here”: Soloist `activate` first, Web API transfer fallback; manual Connect also works |
@@ -1853,7 +1853,7 @@ Accessed 2026-11-27 unless noted.
 {
   "v": 1,
   "type": "hello",
-  "device_id": "xh-s3e-ai-84c7bb59840c",
+  "device_id": "esp32-s3-device-id",
   "fw_version": "0.1.0"
 }
 ```

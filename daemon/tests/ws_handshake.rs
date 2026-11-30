@@ -92,6 +92,11 @@ async fn handshake_and_control_flow() {
     assert!(hello_ok["session_id"].as_str().is_some());
     assert_eq!(hello_ok["audio"]["sample_rate"], 16_000);
 
+    // Daemon-authoritative runtime config arrives right after the handshake.
+    let initial_config = recv_json(&mut ws).await;
+    assert_eq!(initial_config["type"], "config.set");
+    assert!(initial_config["tts_enabled"].is_boolean());
+
     send_json(
         &mut ws,
         json!({"v": 1, "type": "config.set", "tts_enabled": false}),

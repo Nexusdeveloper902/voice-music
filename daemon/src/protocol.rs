@@ -226,6 +226,9 @@ pub enum MediaAction {
     PlayPauseOrLast,
     Next,
     Previous,
+    VolumeUp,
+    VolumeDown,
+    ToggleTts,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

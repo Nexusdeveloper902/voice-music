@@ -12,6 +12,7 @@
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/micro_resource_variable.h"
+#include "audio.h"
 #include "voice_session.h"
 
 extern "C" const uint8_t wake_model_tflite_start[]
@@ -23,7 +24,7 @@ static const char *TAG = "wakeword";
 
 // Values come from the wake model manifest. They must be updated together with
 // firmware/main/models/wake_model.tflite.
-static constexpr uint8_t kProbabilityCutoff = 224; // 0.88 * 255; first synthetic model; retrain with real positives
+static constexpr uint8_t kProbabilityCutoff = 245; // 0.96 * 255; VoxCPM/Piper/device model
 static constexpr size_t kSlidingWindow = 5;
 static constexpr size_t kTensorArenaSize = 32768;
 static constexpr size_t kVariableArenaSize = 1024;
@@ -179,6 +180,16 @@ static void process_feature(const int8_t *features) {
                  (unsigned long)s_inference_count);
     }
     if (sum > (uint32_t)kProbabilityCutoff * kSlidingWindow) {
+        // The model can fire on a click or breath in the silence just before
+        // a command. A real "Hey, real quick" fills most of the pre-roll with
+        // speech, so require at least 300 ms of it.
+        if (!audio_preroll_has_speech(15)) {
+            ESP_LOGW(TAG, "wake rejected: no sustained speech in pre-roll");
+            memset(s_probabilities, 0, sizeof(s_probabilities));
+            s_probability_index = 0;
+            s_cooldown_features = 200;
+            return;
+        }
         ESP_LOGI(TAG, "wake word detected (avg=%u)", (unsigned)(sum / kSlidingWindow));
         memset(s_probabilities, 0, sizeof(s_probabilities));
         s_probability_index = 0;

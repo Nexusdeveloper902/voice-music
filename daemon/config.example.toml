@@ -3,7 +3,7 @@
 
 [daemon]
 bind = "0.0.0.0:8765"
-device_allowlist = ["xh-s3e-ai-84c7bb59840c"]
+device_allowlist = ["esp32-s3-device-id"]
 allow_any_device = false
 max_sessions = 1
 log_level = "info"
@@ -19,6 +19,10 @@ vad_silence_ms = 700
 max_utterance_ms = 30000
 session_idle_ms = 20000
 max_buffer_ms = 60000
+# Lower music while the follow-up window listens; disable with headphones.
+followup_duck = false
+# Set false to require the wake word or a button for every control.
+followup_enabled = false
 
 [asr]
 worker = "/usr/local/bin/voicemusic-asr"
@@ -33,8 +37,13 @@ warm_model = "large-v3-turbo-q5_0"
 fallback_model = "small-q5_1"
 escalation_model = "large-v3-turbo-q5_0"
 threads = 4
-language = "en"
-prompt = "Play some Andrés Calamaro. Play some Soda Stereo. Play some Gustavo Cerati. Play some Red Hot Chili Peppers. Play some Nirvana. Play some Gorillaz. Play some Del The Funky Homosapien. Play some Attaque 77. Play some Maná. Play some Calle 13. Play some Residente. Play some La Mosca. Play some Fito Paez. Play some Hombres G. Play some Eminem. Play some Panic! At The Disco. Play some Akapellah. Play some Pirlo. Play some Coolio. Play some L.V.."
+language = "auto"
+# Leave the Whisper prompt empty. A long artist list biases the decoder toward
+# English spellings of Spanish words ("crimen" -> "Creamy").
+prompt = ""
+# Artists used to correct near-miss spellings after transcription. This list is
+# never sent to Whisper. Keep the artists you actually listen to here.
+known_artists = ["Andrés Calamaro", "Soda Stereo", "Gustavo Cerati", "Red Hot Chili Peppers", "Nirvana", "Gorillaz", "Attaque 77", "Maná", "Calle 13", "Residente", "La Mosca", "Fito Paez", "Hombres G", "Eminem"]
 use_gpu = true
 timeout_ms = 60000
 idle_unload_ms = 300000
@@ -61,8 +70,23 @@ max_inference_ms = 200
 
 [tts]
 enabled = true
-engine = "piper"
-voice = "en_US-lessac-medium"
+# "qwen" handles Spanish+English in one sentence; "piper" is single-language.
+engine = "qwen"
+url = "http://127.0.0.1:8870/v1/audio/speech"
+language = "auto"
+voice = "vivian"
+# Stopped when voice is disabled (long-press Vol+ or "turn off your voice")
+# so the model is unloaded from RAM/VRAM.
+service = "voice-music-tts.service"
+state_file = "~/.local/state/voice-music/tts_enabled"
+# Standalone Piper fallback; the model defaults to
+# ~/.local/share/piper/<piper_voice>.onnx.
+command = "~/.local/opt/piper/piper"
+model = ""
+piper_voice = "es_MX-claude-high"
+fallback_piper = true
+cache_dir = "~/.cache/voice-music/tts"
+speed = 1.1
 sample_rate = 24000
 max_chars = 300
 barge_in = true

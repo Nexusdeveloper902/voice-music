@@ -12,6 +12,7 @@ use crate::{
     config::{Config, expand_home},
     player::{PlaybackController, SoloistBackend},
     session::SessionRegistry,
+    tts::{PiperTts, QwenTts, TtsEngine},
 };
 
 pub struct AppState {
@@ -22,7 +23,10 @@ pub struct AppState {
     pub player: Arc<PlaybackController>,
     pub asr: Arc<dyn AsrEngine>,
     pub catalog: Arc<SpotifyCatalog>,
+    pub tts: Option<Arc<dyn TtsEngine>>,
     pub tts_enabled: AtomicBool,
+    /// Volume before a follow-up window ducked the music (restored on end).
+    pub followup_duck: tokio::sync::Mutex<Option<u8>>,
 }
 
 impl AppState {
@@ -68,8 +72,38 @@ impl AppState {
         player: Arc<PlaybackController>,
     ) -> Arc<Self> {
         let sessions = Arc::new(SessionRegistry::new(config.daemon.max_sessions));
-        let tts_enabled = AtomicBool::new(config.tts.enabled);
-        let catalog = Arc::new(SpotifyCatalog::new(&config.spotify));
+        let persisted_tts = if config.tts.enabled {
+            crate::tts_service::load_persisted(&config.tts.state_file)
+        } else {
+            None
+        };
+        let tts_enabled = AtomicBool::new(persisted_tts.unwrap_or(config.tts.enabled));
+        let tts: Option<Arc<dyn TtsEngine>> = if config.tts.enabled {
+            Some(if config.tts.engine.eq_ignore_ascii_case("qwen") {
+                Arc::new(QwenTts::from_config(&config.tts))
+            } else {
+                Arc::new(PiperTts::from_config(&config.tts))
+            })
+        } else {
+            None
+        };
+        let catalog = Arc::new(SpotifyCatalog::new(
+            &config.spotify,
+            &config.asr.known_artists,
+        ));
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let catalog = Arc::clone(&catalog);
+            handle.spawn(async move { catalog.preload_index().await });
+            if config.tts.engine.eq_ignore_ascii_case("piper") {
+                if let Some(tts) = tts.as_ref() {
+                    let tts = Arc::clone(tts);
+                    // Warm the Piper model so the first spoken reply is not slow.
+                    handle.spawn(async move {
+                        let _ = tts.synthesize("Ready").await;
+                    });
+                }
+            }
+        }
         Arc::new(Self {
             config: Arc::new(config),
             psk: Arc::new(psk),
@@ -78,7 +112,9 @@ impl AppState {
             player,
             asr,
             catalog,
+            tts,
             tts_enabled,
+            followup_duck: tokio::sync::Mutex::new(None),
         })
     }
 

@@ -59,6 +59,10 @@ async fn main() -> Result<()> {
 
     let psk = config.load_psk()?;
     let state = AppState::new(config, psk)?;
+    let startup_state = std::sync::Arc::clone(&state);
+    tokio::spawn(async move {
+        voicemusicd::tts_service::sync_at_startup(&startup_state).await;
+    });
     ws::serve(state).await
 }
 

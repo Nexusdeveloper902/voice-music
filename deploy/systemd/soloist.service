@@ -1,0 +1,13 @@
+[Unit]
+Description=Voice Music Soloist Spotify Connect backend
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/voice-music
+ExecStart=%h/voice-music/scripts/run-soloist.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

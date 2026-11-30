@@ -1,0 +1,13 @@
+[Unit]
+Description=Voice Music daemon
+After=network-online.target voice-music-asr.service voice-music-tts.service soloist.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/voice-music
+ExecStart=%h/voice-music/daemon/target/release/voicemusicd --config %h/.config/voice-music/config.toml
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

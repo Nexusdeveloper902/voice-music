@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "audio.h"
 #include "cJSON.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -12,6 +13,8 @@
 #include "freertos/semphr.h"
 #include "mbedtls/md.h"
 #include "secrets.h"
+#include "voice_session.h"
+#include "wakeword.h"
 
 static const char *TAG = "ws";
 
@@ -19,7 +22,9 @@ static esp_websocket_client_handle_t s_client;
 static SemaphoreHandle_t s_send_lock;
 static volatile bool s_ready;
 static ws_feedback_cb_t s_feedback_cb;
+static ws_tts_done_cb_t s_tts_cb;
 static bool s_tts_enabled = true;
+static char s_tts_id[24];
 
 static char s_rx[4096];
 static size_t s_rx_len;
@@ -176,9 +181,6 @@ static void handle_text(const char *text, size_t len) {
         ESP_LOGI(TAG, "authenticated; session=%s",
                  cJSON_IsString(session) ? session->valuestring : "?");
         notify("ready", "Voice music");
-        cJSON *echo = cJSON_CreateObject();
-        cJSON_AddBoolToObject(echo, "tts_enabled", s_tts_enabled);
-        send_json(echo, "config.set");
     } else if (strcmp(kind, "feedback") == 0) {
         handle_feedback(root);
     } else if (strcmp(kind, "error") == 0) {
@@ -204,11 +206,47 @@ static void handle_text(const char *text, size_t len) {
         cJSON *pong = cJSON_CreateObject();
         send_json(pong, "pong");
     } else if (strcmp(kind, "tts.start") == 0) {
-        ESP_LOGW(TAG, "TTS is not implemented on this firmware yet");
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
+        const cJSON *rate = cJSON_GetObjectItemCaseSensitive(root, "sample_rate");
+        const cJSON *text = cJSON_GetObjectItemCaseSensitive(root, "text");
+        const uint32_t sample_rate =
+            cJSON_IsNumber(rate) ? (uint32_t)rate->valuedouble : 24000;
+        if (cJSON_IsString(id)) {
+            snprintf(s_tts_id, sizeof(s_tts_id), "%s", id->valuestring);
+        } else {
+            s_tts_id[0] = '\0';
+        }
+        ESP_LOGI(TAG, "tts.start id=%s rate=%lu text=%s", s_tts_id,
+                 (unsigned long)sample_rate,
+                 cJSON_IsString(text) ? text->valuestring : "");
+        // The ESP32 would otherwise hear its own reply and re-trigger the wake
+        // word; keep the detector off until playback drains.
+        wakeword_set_enabled(false);
+        if (audio_tts_start(sample_rate) != ESP_OK) {
+            ESP_LOGE(TAG, "tts playback start failed");
+            wakeword_set_enabled(true);
+        }
+    } else if (strcmp(kind, "tts.end") == 0) {
+        // The buffered playback task sends tts.done when it drains.
+        audio_tts_end();
+    } else if (strcmp(kind, "followup.start") == 0) {
+        const cJSON *duration =
+            cJSON_GetObjectItemCaseSensitive(root, "duration_ms");
+        uint32_t ms = cJSON_IsNumber(duration) ? (uint32_t)duration->valuedouble : 8000;
+        voice_session_followup_start(ms);
+    } else if (strcmp(kind, "followup.end") == 0) {
+        voice_session_followup_end();
     } else {
         ESP_LOGD(TAG, "daemon message %s", kind);
     }
     cJSON_Delete(root);
+}
+
+static void tts_finished(void) {
+    ws_client_send_tts_done(s_tts_id, "completed");
+    if (s_tts_cb != NULL) {
+        s_tts_cb();
+    }
 }
 
 static void ws_event_handler(void *arg, esp_event_base_t base, int32_t event_id,
@@ -236,6 +274,26 @@ static void ws_event_handler(void *arg, esp_event_base_t base, int32_t event_id,
         break;
     case WEBSOCKET_EVENT_DATA:
         if (data == NULL) {
+            break;
+        }
+        if (data->op_code == 0x02) {
+            // Binary audio downlink: 16-byte header, type 2 = TTS.
+            const size_t len = (size_t)data->data_len;
+            if (len > 16) {
+                static int16_t pcm[480];
+                const uint8_t *raw = (const uint8_t *)data->data_ptr;
+                const uint16_t magic = (uint16_t)(raw[0] | (raw[1] << 8));
+                if (magic == 0x564D && raw[3] == 2) {
+                    size_t samples = (len - 16) / 2;
+                    if (samples > sizeof(pcm) / sizeof(pcm[0])) {
+                        samples = sizeof(pcm) / sizeof(pcm[0]);
+                    }
+                    memcpy(pcm, raw + 16, samples * sizeof(int16_t));
+                    if (audio_tts_active()) {
+                        audio_tts_write(pcm, samples);
+                    }
+                }
+            }
             break;
         }
         if (data->op_code == 0x01 || data->op_code == 0x00) {
@@ -274,6 +332,7 @@ esp_err_t ws_client_start(void) {
         .task_stack = 6144,
         .task_prio = 5,
     };
+    audio_tts_set_done_callback(tts_finished);
     s_client = esp_websocket_client_init(&cfg);
     if (s_client == NULL) {
         return ESP_FAIL;
@@ -289,6 +348,28 @@ bool ws_client_ready(void) { return s_ready; }
 
 void ws_client_set_feedback_callback(ws_feedback_cb_t callback) {
     s_feedback_cb = callback;
+}
+
+void ws_client_set_tts_callback(ws_tts_done_cb_t callback) {
+    s_tts_cb = callback;
+}
+
+bool ws_client_tts_enabled(void) { return s_tts_enabled; }
+
+esp_err_t ws_client_send_tts_done(const char *id, const char *reason) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "id", id != NULL ? id : "");
+    cJSON_AddStringToObject(root, "reason",
+                            reason != NULL ? reason : "completed");
+    return send_json(root, "tts.done");
+}
+
+void ws_client_abort_tts(void) {
+    if (!audio_tts_active()) {
+        return;
+    }
+    audio_tts_stop();
+    ws_client_send_tts_done(s_tts_id, "barge_in");
 }
 
 esp_err_t ws_client_send_session_start(const char *reason) {
@@ -326,6 +407,11 @@ esp_err_t ws_client_send_media(const char *action) {
     cJSON_AddStringToObject(root, "action", action);
     cJSON_AddStringToObject(root, "source", "boot");
     return send_json(root, "media");
+}
+
+esp_err_t ws_client_send_followup_end(void) {
+    cJSON *root = cJSON_CreateObject();
+    return send_json(root, "followup.end");
 }
 
 esp_err_t ws_client_send_audio(const int16_t *samples, size_t count,

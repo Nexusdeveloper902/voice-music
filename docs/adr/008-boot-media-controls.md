@@ -1,6 +1,7 @@
-# ADR-008: BOOT multi-tap media controls and voice-only volume
+# ADR-008: BOOT multi-tap media controls and volume
 
-**Status:** Accepted
+**Status:** Accepted — amended by [ADR-010](010-qwen-tts-offload-toggle.md):
+Vol+/− now adjust volume and hold-Vol+ toggles voice.
 
 ## Context
 

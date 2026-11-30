@@ -8,4 +8,6 @@ pub mod player;
 pub mod protocol;
 pub mod session;
 pub mod state;
+pub mod tts;
+pub mod tts_service;
 pub mod ws;

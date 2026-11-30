@@ -1,0 +1,14 @@
+[Unit]
+Description=Voice Music Qwen3-TTS server
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/voice-music
+Environment=MANGOHUD=0
+ExecStart=%h/voice-music/scripts/run-qwen-tts.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -100,6 +100,24 @@ impl SoloistBackend {
         }
     }
 
+    /// Soloist relays Spotify's Web API errors. When no Connect device is
+    /// active, every playback command fails with `NO_ACTIVE_DEVICE`; claim the
+    /// session with `activate` and retry once.
+    async fn send_command_activating(&self, command: Value) -> Result<(), PlayerError> {
+        match self.send_command(command.clone()).await {
+            Err(PlayerError::Rejected(message))
+                if message.contains("NO_ACTIVE_DEVICE")
+                    || message.to_ascii_lowercase().contains("no active device") =>
+            {
+                tracing::info!("no active Spotify device; activating Soloist and retrying");
+                self.send_command(json!({"type": "command", "command": "activate"}))
+                    .await?;
+                self.send_command(command).await
+            }
+            result => result,
+        }
+    }
+
     async fn query_state(&self) -> Result<PlaybackState, PlayerError> {
         let mut ws = self.open().await?;
         let command = json!({"type": "command", "command": "get_state"});
@@ -166,7 +184,7 @@ impl PlayerBackend for SoloistBackend {
                 "not a Spotify URI: {uri}"
             )));
         }
-        self.send_command(json!({"type": "command", "command": "play", "uri": uri}))
+        self.send_command_activating(json!({"type": "command", "command": "play", "uri": uri}))
             .await
     }
 
@@ -176,39 +194,45 @@ impl PlayerBackend for SoloistBackend {
                 "queue expects a track URI: {uri}"
             )));
         }
-        self.send_command(json!({"type": "command", "command": "add_to_queue", "uri": uri}))
-            .await
+        self.send_command_activating(
+            json!({"type": "command", "command": "add_to_queue", "uri": uri}),
+        )
+        .await
     }
 
     async fn pause(&self) -> Result<(), PlayerError> {
-        self.send_command(json!({"type": "command", "command": "pause"}))
+        self.send_command_activating(json!({"type": "command", "command": "pause"}))
             .await
     }
 
     async fn resume(&self) -> Result<(), PlayerError> {
-        self.send_command(json!({"type": "command", "command": "play"}))
+        self.send_command_activating(json!({"type": "command", "command": "play"}))
             .await
     }
 
     async fn next(&self) -> Result<(), PlayerError> {
-        self.send_command(json!({"type": "command", "command": "skip_next"}))
+        self.send_command_activating(json!({"type": "command", "command": "skip_next"}))
             .await
     }
 
     async fn previous(&self) -> Result<(), PlayerError> {
-        self.send_command(json!({"type": "command", "command": "skip_prev"}))
+        self.send_command_activating(json!({"type": "command", "command": "skip_prev"}))
             .await
     }
 
     async fn set_volume(&self, volume: u8) -> Result<(), PlayerError> {
         let volume = volume.min(100);
-        self.send_command(json!({"type": "command", "command": "set_volume", "volume": volume}))
-            .await
+        self.send_command_activating(
+            json!({"type": "command", "command": "set_volume", "volume": volume}),
+        )
+        .await
     }
 
     async fn seek(&self, position_ms: u64) -> Result<(), PlayerError> {
-        self.send_command(json!({"type": "command", "command": "seek", "position_ms": position_ms}))
-            .await
+        self.send_command_activating(
+            json!({"type": "command", "command": "seek", "position_ms": position_ms}),
+        )
+        .await
     }
 
     async fn state(&self) -> Result<PlaybackState, PlayerError> {
@@ -331,7 +355,7 @@ fn parse_context(value: &Value) -> Option<Context> {
 mod tests {
     use std::sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     };
 
     use tokio::net::TcpListener;
@@ -457,5 +481,66 @@ mod tests {
             backend.state().await.unwrap().status,
             PlaybackStatus::Paused
         );
+    }
+
+    #[tokio::test]
+    async fn activates_and_retries_when_no_active_device() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let activations = Arc::new(AtomicUsize::new(0));
+        let plays = Arc::new(AtomicUsize::new(0));
+
+        let server_activations = Arc::clone(&activations);
+        let server_plays = Arc::clone(&plays);
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let activations = Arc::clone(&server_activations);
+                let plays = Arc::clone(&server_plays);
+                tokio::spawn(async move {
+                    let Ok(mut ws) = accept_async(stream).await else {
+                        return;
+                    };
+                    while let Some(Ok(message)) = ws.next().await {
+                        let Message::Text(text) = message else {
+                            continue;
+                        };
+                        let Ok(value) = serde_json::from_str::<Value>(text.as_str()) else {
+                            continue;
+                        };
+                        match value.get("command").and_then(Value::as_str) {
+                            Some("activate") => {
+                                activations.fetch_add(1, Ordering::SeqCst);
+                                let _ = ws
+                                    .send(Message::Text(
+                                        json!({"type": "command_result", "command": "activate"})
+                                            .to_string()
+                                            .into(),
+                                    ))
+                                    .await;
+                            }
+                            Some("play") => {
+                                let attempt = plays.fetch_add(1, Ordering::SeqCst) + 1;
+                                let reply = if attempt == 1 {
+                                    json!({
+                                        "type": "error",
+                                        "message": "404 Not Found: {\"error\":{\"status\":404,\"message\":\"Player command failed: No active device found\",\"reason\":\"NO_ACTIVE_DEVICE\"}}"
+                                    })
+                                } else {
+                                    json!({"type": "command_result", "command": "play"})
+                                };
+                                let _ = ws.send(Message::Text(reply.to_string().into())).await;
+                            }
+                            _ => {}
+                        }
+                    }
+                });
+            }
+        });
+
+        let backend = SoloistBackend::new(format!("ws://{addr}"));
+        backend.play_uri("spotify:track:two").await.unwrap();
+        assert_eq!(activations.load(Ordering::SeqCst), 1);
+        assert_eq!(plays.load(Ordering::SeqCst), 2);
     }
 }

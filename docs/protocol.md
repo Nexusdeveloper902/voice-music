@@ -34,7 +34,7 @@ The server rejects timestamps outside ±30 s and reuses of `(device_id, server_n
 | `session.started` | PC → device | Session accepted |
 | `utterance.start` | device → PC | Utterance begins, pre-roll metadata |
 | `utterance.end` | device → PC | VAD/button end, reason, sample offset |
-| `media` | device → PC | BOOT gesture: `play_pause_or_last`, `next`, `previous` |
+| `media` | device → PC | BOOT/Vol gesture: `play_pause_or_last`, `next`, `previous`, `volume_up`, `volume_down`, `toggle_tts` |
 | `audio` | device → PC | Binary PCM frame (type 1) |
 | `tts.start` | PC → device | TTS reply begins: id, sample rate, format, text |
 | `tts.end` | PC → device | TTS reply ends |

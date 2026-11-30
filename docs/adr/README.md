@@ -9,9 +9,10 @@ Short records of the decisions that shape the system. The full rationale is in [
 | [003](003-asr-worker.md) | Separate ASR worker process | Accepted |
 | [004](004-parser-first-intent.md) | Parser-first intent with LLM fallback | Accepted — extended by 009 |
 | [005](005-default-sink.md) | Follow the physical default sink, bypass EasyEffects | Accepted |
-| [006](006-custom-wake-word.md) | microWakeWord for the phrase "Hey, real quick" | Provisional — training pending |
-| [007](007-piper-tts.md) | Optional Piper TTS with voice enable/disable | Accepted |
-| [008](008-boot-media-controls.md) | BOOT multi-tap media controls and voice-only volume | Accepted |
+| [006](006-custom-wake-word.md) | microWakeWord for the phrase "Hey, real quick" | Accepted — false-accept tuning |
+| [007](007-piper-tts.md) | Optional Piper TTS with voice enable/disable | Superseded by 010 |
+| [008](008-boot-media-controls.md) | BOOT multi-tap media controls and voice-only volume | Amended by 010 |
 | [009](009-embedding-intent-router.md) | Optional embedding intent router for no-slot commands | Provisional — Phase 2 gate |
+| [010](010-qwen-tts-offload-toggle.md) | Qwen3-TTS, model offload, and hardware voice toggle | Accepted |
 
 Format: Context → Decision → Consequences → Alternatives. Statuses: Proposed, Accepted, Provisional, Superseded.

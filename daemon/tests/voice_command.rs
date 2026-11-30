@@ -76,6 +76,10 @@ async fn handshake(ws: &mut Client) {
     .await;
     let hello_ok = recv_json(ws).await;
     assert_eq!(hello_ok["type"], "hello_ok");
+    // The daemon sends its authoritative runtime TTS state immediately after
+    // authentication.
+    let config = recv_json(ws).await;
+    assert_eq!(config["type"], "config.set");
 }
 
 #[tokio::test]

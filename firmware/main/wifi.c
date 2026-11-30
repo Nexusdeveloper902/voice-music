@@ -76,8 +76,10 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id,
                      WIFI_MAX_RETRIES);
             esp_wifi_connect();
         } else {
-            ESP_LOGE(TAG, "giving up after %d retries", WIFI_MAX_RETRIES);
-            xEventGroupSetBits(s_events, WIFI_FAIL_BIT);
+            ESP_LOGW(TAG, "still disconnected; retrying in 5 s");
+            vTaskDelay(pdMS_TO_TICKS(5000));
+            s_retries = 0;
+            esp_wifi_connect();
         }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *event = (const ip_event_got_ip_t *)data;

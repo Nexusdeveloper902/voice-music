@@ -1,0 +1,87 @@
+diff --git a/src/voxcpm/model/voxcpm2.py b/src/voxcpm/model/voxcpm2.py
+index 174dea3..574a28b 100644
+--- a/src/voxcpm/model/voxcpm2.py
++++ b/src/voxcpm/model/voxcpm2.py
+@@ -32,6 +32,7 @@ from pydantic import BaseModel
+ 
+ try:
+     from safetensors.torch import load_file
++    from safetensors import safe_open
+ 
+     SAFETENSORS_AVAILABLE = True
+ except ImportError:
+@@ -1144,17 +1145,34 @@ class VoxCPM2Model(nn.Module):
+         tokenizer = LlamaTokenizerFast.from_pretrained(path)
+         audio_vae_config = getattr(config, "audio_vae_config", None)
+         audio_vae = AudioVAEV2(config=audio_vae_config) if audio_vae_config else AudioVAEV2()
++        model = cls(config, tokenizer, audio_vae, lora_config, device=device)
++        if not training:
++            lm_dtype = get_dtype(model.config.dtype)
++            # Put the (empty) model on the runtime device before loading weights.
++            # Loading the full state dict on CPU first doubles peak host RAM
++            # (~9 GB for a 2B model), which swaps a 16 GB desktop.
++            model = model.to(dtype=lm_dtype, device=model.device)
++        else:  # training mode
++            for name, param in model.named_parameters():
++                if "audio_vae" in name:  # freeze VAE weights
++                    param.requires_grad = False
++                    continue
++                if lora_config is not None:
++                    if "lora" not in name:  # freeze non-LoRA weights
++                        param.requires_grad = False
++        model.audio_vae = model.audio_vae.to(torch.float32)
++
+         # Try to load AudioVAE from safetensors first, fallback to pytorch
+         audiovae_safetensors_path = os.path.join(path, "audiovae.safetensors")
+         audiovae_pth_path = os.path.join(path, "audiovae.pth")
+         if os.path.exists(audiovae_safetensors_path) and SAFETENSORS_AVAILABLE:
+             print(f"Loading AudioVAE from safetensors: {audiovae_safetensors_path}", file=sys.stderr)
+-            vae_state_dict = load_file(audiovae_safetensors_path, device="cpu")
++            vae_state_dict = load_file(audiovae_safetensors_path, device=str(model.device))
+         elif os.path.exists(audiovae_pth_path):
+             print(f"Loading AudioVAE from pytorch: {audiovae_pth_path}", file=sys.stderr)
+             checkpoint = torch.load(
+                 audiovae_pth_path,
+-                map_location="cpu",
++                map_location=model.device,
+                 weights_only=True,
+             )
+             vae_state_dict = checkpoint.get("state_dict", checkpoint)
+@@ -1162,19 +1180,6 @@ class VoxCPM2Model(nn.Module):
+             raise FileNotFoundError(
+                 f"AudioVAE checkpoint not found. Expected either {audiovae_safetensors_path} or {audiovae_pth_path}"
+             )
+-        model = cls(config, tokenizer, audio_vae, lora_config, device=device)
+-        if not training:
+-            lm_dtype = get_dtype(model.config.dtype)
+-            model = model.to(lm_dtype)
+-        else:  # training mode
+-            for name, param in model.named_parameters():
+-                if "audio_vae" in name:  # freeze VAE weights
+-                    param.requires_grad = False
+-                    continue
+-                if lora_config is not None:
+-                    if "lora" not in name:  # freeze non-LoRA weights
+-                        param.requires_grad = False
+-        model.audio_vae = model.audio_vae.to(torch.float32)
+ 
+         # Try to load from safetensors first, fallback to pytorch_model.bin
+         safetensors_path = os.path.join(path, "model.safetensors")
+@@ -1182,12 +1187,15 @@ class VoxCPM2Model(nn.Module):
+ 
+         if os.path.exists(safetensors_path) and SAFETENSORS_AVAILABLE:
+             print(f"Loading model from safetensors: {safetensors_path}", file=sys.stderr)
+-            model_state_dict = load_file(safetensors_path)
++            # Stream tensors straight to the runtime device instead of staging
++            # the whole 4.3 GB checkpoint in host RAM first.
++            with safe_open(safetensors_path, framework="pt", device=str(model.device)) as f:
++                model_state_dict = {k: f.get_tensor(k) for k in f.keys()}
+         elif os.path.exists(pytorch_model_path):
+             print(f"Loading model from pytorch_model.bin: {pytorch_model_path}", file=sys.stderr)
+             checkpoint = torch.load(
+                 pytorch_model_path,
+-                map_location="cpu",
++                map_location=model.device,
+                 weights_only=True,
+             )
+             model_state_dict = checkpoint.get("state_dict", checkpoint)

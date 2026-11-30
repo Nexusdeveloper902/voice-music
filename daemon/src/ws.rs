@@ -1,4 +1,14 @@
-use std::{env, fs::File, io::Write, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    env,
+    fs::File,
+    io::Write,
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail};
 use bytes::Bytes;
@@ -14,9 +24,9 @@ use tracing::{debug, info, warn};
 use crate::{
     asr::AsrError,
     auth::{generate_nonce, now_unix, timestamp_fresh, verify_hmac},
-    catalog::CatalogError,
+    catalog::{CatalogError, TrackCandidate},
     error::ProtocolError,
-    intent::{Command, Parser},
+    intent::{Command, Parser, TrackQuery},
     player::{ControllerError, PlaybackState, PlayerError},
     protocol::{
         AudioFrame, AudioFrameType, AudioParams, Auth, Challenge, ConfigSet, ControlMessage,
@@ -87,8 +97,17 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
         session_id = %lease.session_id(),
         "device authenticated"
     );
+    // The daemon owns the runtime TTS choice; send it so a reconnecting board
+    // does not re-enable voice with its power-on default.
+    send_json(
+        ws,
+        "config.set",
+        json!({"tts_enabled": state.tts_enabled()}),
+    )
+    .await?;
 
     let mut tracker = AudioTracker::default();
+    let mut pending: Option<TrackCandidate> = None;
     let mut heartbeat = interval_at(
         Instant::now() + Duration::from_secs(5),
         Duration::from_secs(5),
@@ -114,6 +133,7 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
                             &lease,
                             text.as_str(),
                             &mut tracker,
+                            &mut pending,
                         ).await? {
                             Dispatch::Continue => {}
                             Dispatch::Close => break,
@@ -229,14 +249,22 @@ async fn handshake(ws: &mut Ws, state: &Arc<AppState>) -> Result<Handshake> {
 
 async fn acquire_lease(state: &Arc<AppState>, device_id: &str) -> Result<SessionLease> {
     // A device that just rebooted can reconnect before the old TCP connection
-    // is reaped. Wait briefly for that lease instead of failing the handshake.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    // is reaped. Give the old handler a short chance to close, then let the new
+    // connection take over the device instead of rejecting it with
+    // session_exists (which used to strand the ESP32 until a manual reset).
+    let deadline = Instant::now() + Duration::from_secs(1);
     loop {
         match state.sessions.begin(device_id) {
             Ok(lease) => return Ok(lease),
             Err(err) if err.code == "session_exists" && Instant::now() < deadline => {
-                debug!(device_id, "waiting for stale session lease to drop");
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Err(err) if err.code == "session_exists" => {
+                debug!(device_id, "taking over stale session lease");
+                return state
+                    .sessions
+                    .begin_replacing(device_id)
+                    .map_err(Into::into);
             }
             Err(err) => return Err(err.into()),
         }
@@ -278,12 +306,261 @@ enum Dispatch {
     Close,
 }
 
+/// Strip streaming suffixes for a shorter spoken question.
+fn display_title(name: &str) -> &str {
+    let lower = name.to_ascii_lowercase();
+    for marker in [
+        " - remaster",
+        " - live",
+        " (live",
+        " - en vivo",
+        " - versión",
+        " - version",
+        " - deluxe",
+        " - edit",
+    ] {
+        if let Some(index) = lower.find(marker) {
+            return name[..index].trim();
+        }
+    }
+    name
+}
+
+fn confirm_question(track: &TrackCandidate) -> String {
+    let title = display_title(&track.name);
+    match track.artists.first() {
+        Some(artist) if !artist.is_empty() => format!("¿{title} de {artist}?"),
+        _ => format!("¿{title}?"),
+    }
+}
+
+/// Conversational acknowledgements: drop them silently instead of showing an
+/// error.  "no"/"si"/"yes" are only reached here when no confirmation is pending.
+fn is_ignorable_transcript(text: &str) -> bool {
+    // A Japanese/Chinese/Korean hallucination on noise is not a command.
+    let cjk = text
+        .chars()
+        .any(|c| matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF));
+    if cjk && !text.chars().any(|c| c.is_ascii_alphabetic()) {
+        return true;
+    }
+    let normalized = text
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if normalized.is_empty() {
+        return true;
+    }
+    matches!(
+        normalized.as_str(),
+        "gracias"
+            | "muchas gracias"
+            | "mil gracias"
+            | "muchisimas gracias"
+            | "muchísimas gracias"
+            | "gracias por todo"
+            | "thank you"
+            | "thanks"
+            | "thank you very much"
+            | "thx"
+            | "ty"
+            | "ok"
+            | "okay"
+            | "vale"
+            | "listo"
+            | "perfecto"
+            | "bueno"
+            | "bien"
+            | "genial"
+            | "cool"
+            | "nice"
+            | "great"
+            | "awesome"
+            | "de nada"
+            | "no problem"
+            | "no hay problema"
+            | "por favor"
+            | "please"
+            | "ya"
+            | "si"
+            | "sí"
+            | "yes"
+            | "no"
+            | "nope"
+            | "oh"
+            | "huh"
+            | "y"
+            | "what do you think"
+            | "what do you think about that"
+            | "dale"
+    )
+}
+
+/// A bare artist request is short and has no announcement punctuation.  This
+/// keeps the loose artist recovery from turning the device's own now-playing
+/// TTS ("Crimen — Gustavo Cerati") into a new `PlayArtist` request.
+fn looks_like_bare_artist(text: &str) -> bool {
+    let trimmed = text.trim().trim_end_matches(['.', ',', '!', '?', ';']);
+    if trimmed.is_empty() {
+        return false;
+    }
+    let announcement = trimmed
+        .chars()
+        .any(|c| matches!(c, ':' | '—' | '–' | '¿' | '¡' | '*' | '?' | '!'));
+    !announcement && trimmed.split_whitespace().count() <= 3
+}
+
+/// The 8 s follow-up window is deliberately limited to controls.  New songs
+/// and artists require a fresh wake phrase, so a confirmation TTS such as
+/// "Zoom — Soda Stereo" cannot re-trigger an artist context.
+fn is_followup_control(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Pause
+            | Command::Resume
+            | Command::Next
+            | Command::Previous
+            | Command::SetVolume { .. }
+            | Command::AdjustVolume { .. }
+            | Command::Mute
+            | Command::Unmute
+            | Command::Seek { .. }
+            | Command::SeekRelative { .. }
+            | Command::Shuffle { .. }
+            | Command::Repeat { .. }
+            | Command::NowPlaying
+            | Command::ClearQueue
+            | Command::TransferHere
+            | Command::SetTts { .. }
+            | Command::Like
+            | Command::Dislike
+    )
+}
+
+fn confirmation_answer(text: &str) -> Option<bool> {
+    // Whisper can wrap a one-word answer in noise ("¿Estás listo? Sí."), so a
+    // short answer counts if either the first or the last word is yes/no.
+    let answer = text.to_ascii_lowercase();
+    let words: Vec<&str> = answer
+        .split(|ch: char| {
+            ch.is_whitespace() || matches!(ch, ',' | '.' | '!' | '?' | ';' | ':' | '¿' | '¡')
+        })
+        .filter(|word| !word.is_empty())
+        .collect();
+    const YES: [&str; 23] = [
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "sure",
+        "ok",
+        "okay",
+        "correct",
+        "si",
+        "sí",
+        "claro",
+        "dale",
+        "correcto",
+        "vale",
+        "exacto",
+        "afirmativo",
+        "supuesto",
+        "obvio",
+        "eso",
+        "esa",
+        "ese",
+        "hágale",
+        "hagale",
+    ];
+    const NO: [&str; 12] = [
+        "no", "nope", "nah", "cancel", "cancelar", "negative", "stop", "not", "nel", "nop", "nada",
+        "negativo",
+    ];
+
+    let first = words.first().copied().unwrap_or("");
+    let last = words.last().copied().unwrap_or("");
+    let short = words.len() <= 6;
+    if YES.contains(&first) || (short && YES.contains(&last)) {
+        return Some(true);
+    }
+    if NO.contains(&first) || (short && NO.contains(&last)) {
+        return Some(false);
+    }
+    None
+}
+
+/// Turn a correction ("no, I mean Fantasma by Gustavo Cerati") into a command.
+fn correction_text(text: &str) -> String {
+    let mut rest = text.trim().to_owned();
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let prefix = [
+            "no,",
+            "no ",
+            "nope,",
+            "nope ",
+            "i mean ",
+            "i meant ",
+            "quiero decir ",
+            "me refiero a ",
+            "digo ",
+        ]
+        .into_iter()
+        .find(|prefix| lower.starts_with(prefix));
+        let Some(prefix) = prefix else {
+            break;
+        };
+        rest = rest[prefix.len()..].trim().to_owned();
+    }
+    if rest.is_empty() {
+        return rest;
+    }
+    let lower = rest.to_ascii_lowercase();
+    // Do not turn a captured question or noise into a play request.
+    if [
+        "did you mean",
+        "do you mean",
+        "estas listo",
+        "estás listo",
+        "quisiste decir",
+    ]
+    .iter()
+    .any(|phrase| lower.starts_with(phrase))
+    {
+        return String::new();
+    }
+    if [
+        "play",
+        "pon",
+        "ponme",
+        "reproduce",
+        "put on",
+        "quiero escuchar",
+        "listen to",
+        "hear",
+    ]
+    .iter()
+    .any(|verb| lower.starts_with(verb))
+    {
+        return rest;
+    }
+    if lower.contains(" by ") || lower.contains(" de ") || lower.contains(" from ") {
+        return format!("play {rest}");
+    }
+    String::new()
+}
+
 async fn handle_text(
     ws: &mut Ws,
     state: &Arc<AppState>,
     lease: &SessionLease,
     text: &str,
     tracker: &mut AudioTracker,
+    pending: &mut Option<TrackCandidate>,
 ) -> Result<Dispatch> {
     let message = ControlMessage::parse(text)?;
     match message.kind.as_str() {
@@ -329,7 +606,11 @@ async fn handle_text(
         "utterance.end" => {
             let end: UtteranceEnd = message.payload()?;
             let pcm = tracker.take_pcm();
+            let wake_preroll = tracker.take_wake_preroll();
             dump_utterance(&pcm, &end.utterance_id);
+            if !wake_preroll.is_empty() {
+                dump_utterance(&wake_preroll, &format!("{}-pre", end.utterance_id));
+            }
             info!(
                 device_id = %lease.device_id(),
                 utterance_id = %end.utterance_id,
@@ -341,6 +622,32 @@ async fn handle_text(
                 "utterance ended"
             );
             tracker.utterance_id = None;
+
+            if end.reason == "no_speech" {
+                // The firmware's VAD can miss a short answer ("yes"). Only
+                // discard the capture when it really is silent.
+                let rms = if pcm.is_empty() {
+                    0.0
+                } else {
+                    (pcm.iter()
+                        .map(|sample| (*sample as f64) * (*sample as f64))
+                        .sum::<f64>()
+                        / pcm.len() as f64)
+                        .sqrt()
+                };
+                if rms < 250.0 {
+                    if pending.take().is_some() {
+                        let feedback = Feedback {
+                            state: "cancelled".to_owned(),
+                            text: Some("No answer".to_owned()),
+                            code: None,
+                            retryable: None,
+                        };
+                        send_feedback(ws, state, &feedback).await?;
+                    }
+                    return Ok(Dispatch::Continue);
+                }
+            }
 
             if pcm.is_empty() {
                 send_json(
@@ -362,20 +669,186 @@ async fn handle_text(
                 .await
             {
                 Ok(transcript) => {
-                    let parsed = Parser::parse(&transcript.text);
+                    // A pending yes/no answer for the last spoken question.
+                    let mut parse_text = transcript.text.clone();
+                    if let Some(track) = pending.take() {
+                        let words = transcript.text.split_whitespace().count();
+                        match confirmation_answer(&transcript.text) {
+                            Some(true) => {
+                                let feedback = match state.player.play_uri(&track.uri).await {
+                                    Ok(()) => Feedback {
+                                        state: "playing".to_owned(),
+                                        text: Some(track_text(&track.name, &track.artists)),
+                                        code: None,
+                                        retryable: None,
+                                    },
+                                    Err(err) => controller_feedback(&err),
+                                };
+                                send_feedback(ws, state, &feedback).await?;
+                                return Ok(Dispatch::Continue);
+                            }
+                            Some(false) if words <= 3 => {
+                                let feedback = Feedback {
+                                    state: "cancelled".to_owned(),
+                                    text: Some("Cancelled".to_owned()),
+                                    code: None,
+                                    retryable: None,
+                                };
+                                send_feedback(ws, state, &feedback).await?;
+                                return Ok(Dispatch::Continue);
+                            }
+                            _ => {
+                                // A correction ("no, I mean Fantasma by Gustavo
+                                // Cerati") is parsed as a new command instead
+                                // of asking again.
+                                debug!(
+                                    transcript = %transcript.text,
+                                    "confirmation answer was not a plain yes/no; treating as a new command"
+                                );
+                                parse_text = correction_text(&transcript.text);
+                                if parse_text.is_empty() {
+                                    let feedback = Feedback {
+                                        state: "cancelled".to_owned(),
+                                        text: Some("Cancelled".to_owned()),
+                                        code: None,
+                                        retryable: None,
+                                    };
+                                    send_feedback(ws, state, &feedback).await?;
+                                    return Ok(Dispatch::Continue);
+                                }
+                            }
+                        }
+                    }
+
+                    if is_ignorable_transcript(&parse_text) {
+                        debug!(transcript = %parse_text, "ignoring conversational acknowledgement");
+                        send_feedback(ws, state, &Feedback::state("silent")).await?;
+                        return Ok(Dispatch::Continue);
+                    }
+
+                    let parsed = Parser::parse(&parse_text);
                     debug!(
                         device_id = %lease.device_id(),
-                        transcript = %transcript.text,
+                        transcript = %parse_text,
                         command = ?parsed.command,
                         confidence = parsed.confidence,
                         "transcript parsed"
                     );
-                    let feedback = execute_command(ws, state, parsed.command).await?;
-                    send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
+                    // A garbled sentence that still contains an artist the
+                    // household listens to ("Leisom Cerati") should play that
+                    // artist instead of failing as an unknown command.
+                    let command = if end.reason == "clarify"
+                        && matches!(parsed.command, Command::Unknown { .. })
+                    {
+                        // The clarify follow-up is "What would you like to
+                        // play?"; a bare title is the expected answer.
+                        match state.catalog.recover_artist(&parse_text) {
+                            Some(name) => {
+                                debug!(artist = %name, "clarify answer resolved as artist");
+                                Command::PlayArtist {
+                                    query: name.to_owned(),
+                                }
+                            }
+                            None => Command::PlayTrack {
+                                query: TrackQuery {
+                                    title: parse_text.clone(),
+                                    artist: None,
+                                    album: None,
+                                },
+                            },
+                        }
+                    } else if matches!(parsed.command, Command::Unknown { .. })
+                        && looks_like_bare_artist(&parse_text)
+                    {
+                        match state.catalog.recover_artist(&parse_text) {
+                            Some(name) => {
+                                debug!(artist = %name, "recovered unknown command as artist request");
+                                Command::PlayArtist {
+                                    query: name.to_owned(),
+                                }
+                            }
+                            None => parsed.command,
+                        }
+                    } else {
+                        parsed.command
+                    };
+                    // The follow-up window is for transport/volume controls.
+                    // Never let the device's own TTS ("… Soda Stereo") become a
+                    // new play command.
+                    if end.reason == "followup" && !is_followup_control(&command) {
+                        debug!(
+                            command = ?command,
+                            "ignoring non-control command in follow-up window"
+                        );
+                        send_followup_end(ws, state).await?;
+                        return Ok(Dispatch::Continue);
+                    }
+                    // A phonetic near-miss to a known artist's track is
+                    // confirmed before playing ("Phantasma" -> "Fantasma").
+                    if let Command::PlayTrack { query } = &command {
+                        if query.artist.is_none() {
+                            if let Some((track, score)) =
+                                state.catalog.phonetic_candidate(&query.title).await
+                            {
+                                if score < 0.90 {
+                                    debug!(
+                                        heard = %query.title,
+                                        resolved = %track.name,
+                                        score,
+                                        "confirming phonetic title"
+                                    );
+                                    let question = confirm_question(&track);
+                                    *pending = Some(track);
+                                    let feedback = Feedback {
+                                        state: "confirm".to_owned(),
+                                        text: Some(question),
+                                        code: None,
+                                        retryable: None,
+                                    };
+                                    send_feedback(ws, state, &feedback).await?;
+                                    return Ok(Dispatch::Continue);
+                                }
+                            }
+                        }
+                    }
+                    let wants_followup =
+                        !matches!(&command, Command::SetTts { .. } | Command::Clarify { .. });
+                    let volume_command = matches!(
+                        &command,
+                        Command::SetVolume { .. }
+                            | Command::AdjustVolume { .. }
+                            | Command::Mute
+                            | Command::Unmute
+                    );
+                    let mute_command = matches!(&command, Command::Mute | Command::Unmute);
+                    if volume_command {
+                        // Apply volume changes to the real volume, not the
+                        // ducked one; re-duck afterwards.
+                        stop_followup(state).await;
+                    }
+                    let followup_ok = wants_followup;
+                    let feedback = execute_command(ws, state, command).await?;
+                    send_feedback(ws, state, &feedback).await?;
+                    if followup_ok
+                        && feedback.state != "error"
+                        && state.config.audio.followup_enabled
+                    {
+                        start_followup(
+                            ws,
+                            state,
+                            !mute_command && state.config.audio.followup_duck,
+                        )
+                        .await?;
+                    } else {
+                        send_followup_end(ws, state).await?;
+                    }
                 }
                 Err(err) => {
                     warn!(device_id = %lease.device_id(), error = %err, "ASR failed");
-                    send_json(ws, "feedback", serde_json::to_value(asr_feedback(&err))?).await?;
+                    {
+                        let feedback = asr_feedback(&err);
+                        send_feedback(ws, state, &feedback).await?;
+                    }
                 }
             }
         }
@@ -387,24 +860,40 @@ async fn handle_text(
                 source = %media.source,
                 "media action received"
             );
+            let volume_action = matches!(
+                media.action,
+                crate::protocol::MediaAction::VolumeUp | crate::protocol::MediaAction::VolumeDown
+            );
             let action_result = match media.action {
+                crate::protocol::MediaAction::ToggleTts => {
+                    let enabled = !state.tts_enabled();
+                    let feedback = set_tts(ws, state, enabled).await?;
+                    send_feedback(ws, state, &feedback).await?;
+                    return Ok(Dispatch::Continue);
+                }
                 crate::protocol::MediaAction::PlayPauseOrLast => {
                     state.player.play_pause_or_last().await
                 }
                 crate::protocol::MediaAction::Next => state.player.next().await,
                 crate::protocol::MediaAction::Previous => state.player.previous().await,
+                crate::protocol::MediaAction::VolumeUp => state.player.adjust_volume(5).await,
+                crate::protocol::MediaAction::VolumeDown => state.player.adjust_volume(-5).await,
             };
             match action_result {
                 Ok(()) => {
-                    let feedback = match state.player.state().await {
-                        Ok(playback) => playback_feedback(&playback),
-                        Err(_) => Feedback::state("sent"),
+                    let feedback = if volume_action {
+                        Feedback::state("volume")
+                    } else {
+                        match state.player.state().await {
+                            Ok(playback) => playback_feedback(&playback),
+                            Err(_) => Feedback::state("sent"),
+                        }
                     };
-                    send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
+                    send_feedback(ws, state, &feedback).await?;
                 }
                 Err(err) => {
                     let feedback = controller_feedback(&err);
-                    send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
+                    send_feedback(ws, state, &feedback).await?;
                 }
             }
         }
@@ -416,6 +905,9 @@ async fn handle_text(
                 reason = %done.reason,
                 "TTS playback finished"
             );
+        }
+        "followup.end" => {
+            stop_followup(state).await;
         }
         "session.end" => {
             let end: SessionEnd = message.payload()?;
@@ -453,33 +945,34 @@ async fn handle_text(
     Ok(Dispatch::Continue)
 }
 
+async fn set_tts(ws: &mut Ws, state: &Arc<AppState>, enabled: bool) -> Result<Feedback> {
+    if enabled && state.tts.is_none() {
+        return Ok(Feedback::error(
+            "tts_disabled_in_config",
+            "TTS is disabled in config",
+            false,
+        ));
+    }
+    state.set_tts_enabled(enabled);
+    // Persist before returning so the choice survives a crash; the service
+    // stop/start happens in the background so the device chimes immediately.
+    crate::tts_service::persist(state, enabled);
+    send_json(ws, "config.set", json!({"tts_enabled": enabled})).await?;
+    let apply_state = Arc::clone(state);
+    tokio::spawn(async move {
+        let _ = crate::tts_service::apply(&apply_state, enabled).await;
+    });
+    Ok(Feedback {
+        state: "tts".to_owned(),
+        text: Some(if enabled { "Voice on" } else { "Voice off" }.to_owned()),
+        code: None,
+        retryable: None,
+    })
+}
+
 async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -> Result<Feedback> {
     match command {
-        Command::SetTts { enabled } => {
-            if state.tts_enabled() == enabled {
-                return Ok(Feedback {
-                    state: "tts".to_owned(),
-                    text: Some(format!(
-                        "Voice is already {}",
-                        if enabled { "on" } else { "off" }
-                    )),
-                    code: None,
-                    retryable: None,
-                });
-            }
-            state.set_tts_enabled(enabled);
-            send_json(ws, "config.set", json!({"tts_enabled": enabled})).await?;
-            Ok(Feedback {
-                state: "sent".to_owned(),
-                text: Some(if enabled {
-                    "Voice on requested".to_owned()
-                } else {
-                    "Voice off requested".to_owned()
-                }),
-                code: None,
-                retryable: None,
-            })
-        }
+        Command::SetTts { enabled } => set_tts(ws, state, enabled).await,
         Command::Pause => Ok(finish_controller(state.player.pause().await, state).await),
         Command::Resume => Ok(finish_controller(state.player.resume().await, state).await),
         Command::Next => match state.player.next().await {
@@ -524,31 +1017,59 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             Err(err) => Ok(controller_feedback(&err)),
         },
         Command::TransferHere => Ok(finish_controller(state.player.activate().await, state).await),
-        Command::PlayTrack { query } => match state.catalog.search_track(&query).await {
-            Ok(track) => match state.player.play_uri(&track.uri).await {
-                Ok(()) => Ok(Feedback {
-                    state: "playing".to_owned(),
-                    text: Some(track_text(&track.name, &track.artists)),
-                    code: None,
-                    retryable: None,
-                }),
-                Err(err) => Ok(controller_feedback(&err)),
-            },
-            Err(CatalogError::NoResults) if query.artist.is_none() => {
-                // "play some Gustavo Cerati" arrives as a track query. If no
-                // track matches, treat the text as an artist context.
-                match state.catalog.search_artist(&query.title).await {
-                    Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
-                        Ok(()) => {
-                            Ok(confirm_playback(state, artist.name.clone()).await)
-                        }
-                        Err(err) => Ok(catalog_feedback(&err)),
-                    },
-                    Err(err) => Ok(catalog_feedback(&err)),
+        Command::PlayTrack { query } => {
+            // A strong local title match wins over an artist-name collision:
+            // "disco eterno, va, hizo el estereo" must play Disco Eterno, not
+            // the Soda Stereo artist context.
+            if query.artist.is_none() {
+                if let Some(track) = state.catalog.local_track(&query).await {
+                    return match state.player.play_uri(&track.uri).await {
+                        Ok(()) => Ok(Feedback {
+                            state: "playing".to_owned(),
+                            text: Some(track_text(&track.name, &track.artists)),
+                            code: None,
+                            retryable: None,
+                        }),
+                        Err(err) => Ok(controller_feedback(&err)),
+                    };
                 }
             }
-            Err(err) => Ok(catalog_feedback(&err)),
-        },
+            // "play some <known artist>" is an artist request, not a title
+            // search. Resolve it before track search can return a track that
+            // happens to be spelled like the misheard artist name.
+            if query.artist.is_none() && state.catalog.known_artist(&query.title).is_some() {
+                return match state.catalog.search_artist(&query.title).await {
+                    Ok(artist) => match state.player.play_uri(&artist.uri).await {
+                        Ok(()) => Ok(confirm_playback(state, artist.name).await),
+                        Err(err) => Ok(controller_feedback(&err)),
+                    },
+                    Err(err) => Ok(catalog_feedback(&err)),
+                };
+            }
+            match state.catalog.search_track(&query).await {
+                Ok(track) => match state.player.play_uri(&track.uri).await {
+                    Ok(()) => Ok(Feedback {
+                        state: "playing".to_owned(),
+                        text: Some(track_text(&track.name, &track.artists)),
+                        code: None,
+                        retryable: None,
+                    }),
+                    Err(err) => Ok(controller_feedback(&err)),
+                },
+                Err(CatalogError::NoResults) if query.artist.is_none() => {
+                    // "play some Gustavo Cerati" arrives as a track query. If no
+                    // track matches, treat the text as an artist context.
+                    match state.catalog.search_artist(&query.title).await {
+                        Ok(artist) => match state.player.play_uri(&artist.uri).await {
+                            Ok(()) => Ok(confirm_playback(state, artist.name.clone()).await),
+                            Err(err) => Ok(controller_feedback(&err)),
+                        },
+                        Err(err) => Ok(catalog_feedback(&err)),
+                    }
+                }
+                Err(err) => Ok(catalog_feedback(&err)),
+            }
+        }
         Command::PlayAlbum { query } => match state.catalog.search_album(&query).await {
             Ok(album) => match state.player.play_uri(&album.uri).await {
                 Ok(()) => {
@@ -593,11 +1114,9 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             }
         }
         Command::PlayArtist { query } => match state.catalog.search_artist(&query).await {
-            Ok(artist) => match state.catalog.play_artist_context(&artist.uri).await {
-                Ok(()) => {
-                    Ok(confirm_playback(state, artist.name.clone()).await)
-                }
-                Err(err) => Ok(catalog_feedback(&err)),
+            Ok(artist) => match state.player.play_uri(&artist.uri).await {
+                Ok(()) => Ok(confirm_playback(state, artist.name.clone()).await),
+                Err(err) => Ok(controller_feedback(&err)),
             },
             Err(err) => Ok(catalog_feedback(&err)),
         },
@@ -670,6 +1189,17 @@ fn catalog_feedback(error: &CatalogError) -> Feedback {
         CatalogError::NoResults => {
             Feedback::error("not_found", "I couldn't find that on Spotify", true)
         }
+        CatalogError::Uncertain => {
+            Feedback::error("uncertain", "Didn't catch that — say it again", true)
+        }
+        CatalogError::Http(message) if message.contains("429") => {
+            warn!(error = %message, "Spotify rate limited");
+            Feedback::error(
+                "spotify_rate_limited",
+                "Spotify is rate limited — try again later",
+                true,
+            )
+        }
         CatalogError::Http(message) => {
             warn!(error = %message, "Spotify request failed");
             Feedback::error("spotify_error", "Spotify request failed", true)
@@ -705,7 +1235,11 @@ async fn confirm_playback(state: &Arc<AppState>, fallback_text: String) -> Feedb
     for attempt in 0..4 {
         if let Ok(playback) = state.player.state().await {
             if playback.item.is_some() {
-                return playback_feedback(&playback);
+                let mut feedback = playback_feedback(&playback);
+                if feedback.text.as_deref().is_none_or(str::is_empty) {
+                    feedback.text = Some(fallback_text);
+                }
+                return feedback;
             }
             if attempt == 3 {
                 return Feedback {
@@ -830,6 +1364,7 @@ struct AudioTracker {
     last_sample_offset: Option<u32>,
     utterance_id: Option<String>,
     wake_offset_samples: usize,
+    wake_preroll: Vec<i16>,
     pcm: Vec<i16>,
     frames: u64,
     samples: u64,
@@ -842,7 +1377,12 @@ impl AudioTracker {
     fn begin_utterance(&mut self, id: impl Into<String>, wake_offset_ms: u32) {
         self.utterance_id = Some(id.into());
         self.wake_offset_samples = wake_offset_ms as usize * 16;
+        self.wake_preroll.clear();
         self.pcm.clear();
+    }
+
+    fn take_wake_preroll(&mut self) -> Vec<i16> {
+        std::mem::take(&mut self.wake_preroll)
     }
 
     fn take_pcm(&mut self) -> Vec<i16> {
@@ -880,6 +1420,10 @@ impl AudioTracker {
             if self.wake_offset_samples > 0 {
                 let available = payload.len() / 2;
                 let skip = self.wake_offset_samples.min(available);
+                for chunk in payload[..skip * 2].chunks_exact(2) {
+                    self.wake_preroll
+                        .push(i16::from_le_bytes([chunk[0], chunk[1]]));
+                }
                 self.wake_offset_samples -= skip;
                 payload = &payload[skip * 2..];
             }
@@ -904,6 +1448,129 @@ impl AudioTracker {
     }
 }
 
+static TTS_ID: AtomicU64 = AtomicU64::new(1);
+
+const FOLLOWUP_MS: u64 = 8_000;
+const FOLLOWUP_DUCK_VOLUME: u8 = 20;
+
+/// Open an 8 s no-wake control window on the device.  While it is open the
+/// music is ducked so the microphone hears the user, not the lyrics.
+async fn start_followup(ws: &mut Ws, state: &Arc<AppState>, duck: bool) -> Result<()> {
+    if duck {
+        let mut guard = state.followup_duck.lock().await;
+        if guard.is_none() {
+            if let Ok(playback) = state.player.state().await {
+                if playback.volume > FOLLOWUP_DUCK_VOLUME {
+                    *guard = Some(playback.volume);
+                    if let Err(err) = state.player.set_volume(FOLLOWUP_DUCK_VOLUME).await {
+                        warn!(error = %err, "failed to duck for follow-up");
+                    }
+                }
+            }
+        }
+    }
+    send_json(
+        ws,
+        "followup.start",
+        json!({"duration_ms": FOLLOWUP_MS, "duck": duck}),
+    )
+    .await
+}
+
+async fn stop_followup(state: &Arc<AppState>) {
+    let restore = state.followup_duck.lock().await.take();
+    if let Some(volume) = restore {
+        if let Err(err) = state.player.set_volume(volume).await {
+            warn!(error = %err, "failed to restore volume after follow-up");
+        }
+    }
+}
+
+async fn send_followup_end(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
+    stop_followup(state).await;
+    send_json(ws, "followup.end", json!({})).await
+}
+
+/// Send a feedback message and, for spoken replies, the matching TTS audio.
+async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) -> Result<()> {
+    send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
+    if feedback.state == "error" {
+        info!(
+            code = ?feedback.code,
+            text = ?feedback.text,
+            "device feedback error"
+        );
+    }
+    let spoken = matches!(
+        feedback.state.as_str(),
+        "playing" | "confirm" | "uncertain" | "not_found" | "clarify"
+    ) || matches!(
+        feedback.code.as_deref(),
+        Some("not_found") | Some("uncertain")
+    );
+    if spoken {
+        if let Some(text) = feedback.text.as_deref() {
+            speak(ws, state, text).await;
+        }
+    }
+    Ok(())
+}
+
+async fn speak(ws: &mut Ws, state: &Arc<AppState>, text: &str) {
+    if !state.tts_enabled() {
+        return;
+    }
+    let Some(tts) = state.tts.as_ref() else {
+        return;
+    };
+    info!(chars = text.chars().count(), text = %text, "TTS text");
+    let pcm = match tts.synthesize(text).await {
+        Ok(pcm) => pcm,
+        Err(err) => {
+            warn!(error = %err, "TTS synthesis failed");
+            return;
+        }
+    };
+    let id = format!("t{}", TTS_ID.fetch_add(1, Ordering::Relaxed));
+    if let Err(err) = send_tts(ws, &id, text, &pcm, tts.sample_rate()).await {
+        warn!(error = %err, "TTS send failed");
+    }
+}
+
+async fn send_tts(ws: &mut Ws, id: &str, text: &str, pcm: &[i16], sample_rate: u32) -> Result<()> {
+    send_json(
+        ws,
+        "tts.start",
+        json!({
+            "id": id,
+            "sample_rate": sample_rate,
+            "format": "s16le",
+            "text": text,
+        }),
+    )
+    .await?;
+    // 20 ms at 24 kHz = 480 samples. Pacing keeps the device buffer shallow.
+    for (sequence, chunk) in pcm.chunks(480).enumerate() {
+        let payload = chunk.len() * 2;
+        let mut frame = Vec::with_capacity(16 + payload);
+        frame.extend_from_slice(&0x564Du16.to_le_bytes());
+        frame.push(1);
+        frame.push(2);
+        frame.extend_from_slice(&0u16.to_le_bytes());
+        frame.extend_from_slice(&(sequence as u32).to_le_bytes());
+        frame.extend_from_slice(&((sequence * 480) as u32).to_le_bytes());
+        frame.extend_from_slice(&(payload as u16).to_le_bytes());
+        for sample in chunk {
+            frame.extend_from_slice(&sample.to_le_bytes());
+        }
+        ws.send(Message::Binary(frame.into())).await?;
+        // Send slightly ahead of real time so the device buffer stays fed.
+        tokio::time::sleep(Duration::from_millis(18)).await;
+    }
+    send_json(ws, "tts.end", json!({"id": id})).await?;
+    Ok(())
+}
+
 async fn send_json(ws: &mut Ws, kind: &str, payload: Value) -> Result<()> {
     let text = message_to_string(kind, payload)?;
     ws.send(Message::Text(text.into())).await?;
@@ -912,4 +1579,67 @@ async fn send_json(ws: &mut Ws, kind: &str, payload: Value) -> Result<()> {
 
 async fn send_error(ws: &mut Ws, error: &ProtocolError) -> Result<()> {
     send_json(ws, "error", json!(ErrorPayload::from_protocol(error))).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_confirmation_answers() {
+        for answer in ["yes", "yes please", "sí", "si", "dale", "claro", "ok"] {
+            assert_eq!(confirmation_answer(answer), Some(true), "answer: {answer}");
+        }
+        for answer in ["no", "no thanks", "nope", "cancel", "cancelar"] {
+            assert_eq!(confirmation_answer(answer), Some(false), "answer: {answer}");
+        }
+        assert_eq!(confirmation_answer("play something else"), None);
+        assert_eq!(
+            confirmation_answer("No, I mean Fantasma by Gustavo Cerati"),
+            Some(false)
+        );
+        assert_eq!(confirmation_answer("¿Estás listo? Sí."), Some(true));
+        assert_eq!(confirmation_answer("yes, please"), Some(true));
+    }
+
+    #[test]
+    fn turns_a_correction_into_a_play_command() {
+        assert_eq!(
+            correction_text("No, I mean Fantasma by Gustavo Cerati"),
+            "play Fantasma by Gustavo Cerati"
+        );
+        assert_eq!(
+            correction_text("no, quiero decir fantasma de gustavo cerati"),
+            "play fantasma de gustavo cerati"
+        );
+        assert_eq!(
+            correction_text("no, play something else"),
+            "play something else"
+        );
+        assert_eq!(correction_text("¿Estás listo? Sí."), "");
+    }
+
+    #[test]
+    #[test]
+    fn only_short_bare_text_qualifies_for_artist_recovery() {
+        assert!(looks_like_bare_artist("Gustavo Cerati"));
+        assert!(looks_like_bare_artist("Cerati"));
+        assert!(looks_like_bare_artist("Leisom Sedati."));
+        assert!(!looks_like_bare_artist("CRIMEN: Gustavo Cerati. ¿Cómo?"));
+        assert!(!looks_like_bare_artist("Zoom — Soda Stereo"));
+        assert!(!looks_like_bare_artist(
+            "Zoom Remasterizado 2007 Soda Stereo"
+        ));
+    }
+
+    #[test]
+    fn builds_a_confirmation_question() {
+        let track = TrackCandidate {
+            name: "Fantasma".to_owned(),
+            uri: "spotify:track:1".to_owned(),
+            artists: vec!["Gustavo Cerati".to_owned()],
+            album: None,
+        };
+        assert_eq!(confirm_question(&track), "¿Fantasma de Gustavo Cerati?");
+    }
 }
