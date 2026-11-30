@@ -1,0 +1,416 @@
+[
+  {
+    "id": "t01",
+    "prompt": "Play Crimen by Gustavo Cerati",
+    "intent": "PlayTrack",
+    "entity": "Crimen",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t02",
+    "prompt": "Play Zoom by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Zoom",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t03",
+    "prompt": "Play La Excepción by Gustavo Cerati",
+    "intent": "PlayTrack",
+    "entity": "La Excepción",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t04",
+    "prompt": "Play The Rumbling by SiM",
+    "intent": "PlayTrack",
+    "entity": "The Rumbling",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t05",
+    "prompt": "Play Signos by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Signos",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t06",
+    "prompt": "Play De Música Ligera by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "De Música Ligera",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t07",
+    "prompt": "Play Persiana Americana by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Persiana Americana",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t08",
+    "prompt": "Play Trátame Suavemente by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Trátame Suavemente",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "t09",
+    "prompt": "Play Disco Eterno by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Disco Eterno",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "track"
+  },
+  {
+    "id": "a01",
+    "prompt": "Play the album El regreso by Andrés Calamaro",
+    "intent": "PlayAlbum",
+    "entity": "El regreso",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "album"
+  },
+  {
+    "id": "a02",
+    "prompt": "Play some music by Soda Stereo",
+    "intent": "PlayArtist",
+    "entity": "Soda Stereo",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "artist"
+  },
+  {
+    "id": "a03",
+    "prompt": "Play some music by Gustavo Cerati",
+    "intent": "PlayArtist",
+    "entity": "Gustavo Cerati",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "artist"
+  },
+  {
+    "id": "a04",
+    "prompt": "Play some music by Andrés Calamaro",
+    "intent": "PlayArtist",
+    "entity": "Andrés Calamaro",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "artist"
+  },
+  {
+    "id": "p01",
+    "prompt": "Play my main playlist",
+    "intent": "PlayPlaylist",
+    "entity": "Musica",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "playlist"
+  },
+  {
+    "id": "p02",
+    "prompt": "Play the playlist Musica",
+    "intent": "PlayPlaylist",
+    "entity": "Musica",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "playlist"
+  },
+  {
+    "id": "c01",
+    "prompt": "Next",
+    "intent": "Next",
+    "feedback_state": "sent",
+    "language": "en",
+    "category": "transport"
+  },
+  {
+    "id": "c02",
+    "prompt": "Previous",
+    "intent": "Previous",
+    "feedback_state": "sent",
+    "language": "en",
+    "category": "transport"
+  },
+  {
+    "id": "c03",
+    "prompt": "Pause",
+    "intent": "Pause",
+    "feedback_state": "paused",
+    "language": "en",
+    "category": "transport"
+  },
+  {
+    "id": "c04",
+    "prompt": "Resume",
+    "intent": "Resume",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "transport"
+  },
+  {
+    "id": "v01",
+    "prompt": "Volume 30",
+    "intent": "SetVolume",
+    "language": "en",
+    "category": "volume"
+  },
+  {
+    "id": "v02",
+    "prompt": "Volume up",
+    "intent": "AdjustVolume",
+    "language": "en",
+    "category": "volume"
+  },
+  {
+    "id": "v03",
+    "prompt": "Volume down",
+    "intent": "AdjustVolume",
+    "language": "en",
+    "category": "volume"
+  },
+  {
+    "id": "v04",
+    "prompt": "Mute",
+    "intent": "Mute",
+    "language": "en",
+    "category": "volume"
+  },
+  {
+    "id": "v05",
+    "prompt": "Unmute",
+    "intent": "Unmute",
+    "language": "en",
+    "category": "volume"
+  },
+  {
+    "id": "s01",
+    "prompt": "What's playing?",
+    "intent": "NowPlaying",
+    "language": "en",
+    "category": "state"
+  },
+  {
+    "id": "q01",
+    "prompt": "Add The Rumbling to the queue",
+    "intent": "QueueTrack",
+    "entity": "The Rumbling",
+    "feedback_state": "queued",
+    "language": "en",
+    "category": "queue"
+  },
+  {
+    "id": "q02",
+    "prompt": "Queue up Zoom",
+    "intent": "QueueTrack",
+    "entity": "Zoom",
+    "feedback_state": "queued",
+    "language": "en",
+    "category": "queue"
+  },
+  {
+    "id": "seek01",
+    "prompt": "Skip ahead 30 seconds",
+    "intent": "SeekRelative",
+    "language": "en",
+    "category": "seek"
+  },
+  {
+    "id": "seek02",
+    "prompt": "Go back 15 seconds",
+    "intent": "SeekRelative",
+    "language": "en",
+    "category": "seek"
+  },
+  {
+    "id": "seek03",
+    "prompt": "Start over",
+    "intent": "Seek",
+    "language": "en",
+    "category": "seek"
+  },
+  {
+    "id": "tr01",
+    "prompt": "Move playback here",
+    "intent": "TransferHere",
+    "language": "en",
+    "category": "transfer"
+  },
+  {
+    "id": "lib01",
+    "prompt": "Play my liked songs",
+    "intent": "PlayLikedSongs",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "library"
+  },
+  {
+    "id": "lib02",
+    "prompt": "I like this song",
+    "intent": "Like",
+    "feedback_state": "liked",
+    "language": "en",
+    "category": "library"
+  },
+  {
+    "id": "lib03",
+    "prompt": "I don't like this song",
+    "intent": "Dislike",
+    "feedback_state": "unliked",
+    "language": "en",
+    "category": "library"
+  },
+  {
+    "id": "es01",
+    "prompt": "Pon Crimen de Gustavo Cerati",
+    "intent": "PlayTrack",
+    "entity": "Crimen",
+    "feedback_state": "playing",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es02",
+    "prompt": "Reproduce Zoom de Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Zoom",
+    "feedback_state": "playing",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es03",
+    "prompt": "Pausa",
+    "intent": "Pause",
+    "feedback_state": "paused",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es04",
+    "prompt": "Siguiente",
+    "intent": "Next",
+    "feedback_state": "sent",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es05",
+    "prompt": "Anterior",
+    "intent": "Previous",
+    "feedback_state": "sent",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es06",
+    "prompt": "Sube el volumen",
+    "intent": "AdjustVolume",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es07",
+    "prompt": "Baja el volumen",
+    "intent": "AdjustVolume",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es08",
+    "prompt": "Qué está sonando",
+    "intent": "NowPlaying",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "es09",
+    "prompt": "Agrega The Rumbling a la cola",
+    "intent": "QueueTrack",
+    "entity": "The Rumbling",
+    "feedback_state": "queued",
+    "language": "es",
+    "category": "spanish"
+  },
+  {
+    "id": "mix01",
+    "prompt": "Play Crimen de Gustavo Cerati",
+    "intent": "PlayTrack",
+    "entity": "Crimen",
+    "feedback_state": "playing",
+    "language": "mixed",
+    "category": "mixed"
+  },
+  {
+    "id": "mix02",
+    "prompt": "Pon Zoom by Soda Stereo",
+    "intent": "PlayTrack",
+    "entity": "Zoom",
+    "feedback_state": "playing",
+    "language": "mixed",
+    "category": "mixed"
+  },
+  {
+    "id": "asr01",
+    "prompt": "Play the album El Regreso by Andres Calamaro",
+    "intent": "PlayAlbum",
+    "entity": "El regreso",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "asr"
+  },
+  {
+    "id": "asr02",
+    "prompt": "Play some music by Soda Studio",
+    "intent": "PlayArtist",
+    "entity": "Soda Stereo",
+    "feedback_state": "playing",
+    "language": "asr",
+    "category": "asr"
+  },
+  {
+    "id": "asr03",
+    "prompt": "Play Trátame Suavemente",
+    "intent": "PlayTrack",
+    "entity": "Trátame Suavemente",
+    "feedback_state": "playing",
+    "language": "es",
+    "category": "asr"
+  },
+  {
+    "id": "misc01",
+    "prompt": "Play my playlist Musica",
+    "intent": "PlayPlaylist",
+    "entity": "Musica",
+    "feedback_state": "playing",
+    "language": "en",
+    "category": "playlist"
+  },
+  {
+    "id": "asr04",
+    "prompt": "Play La Excepcion by Gustavo Cerati",
+    "intent": "PlayTrack",
+    "entity": "La Excepción",
+    "feedback_state": "playing",
+    "language": "es",
+    "category": "asr"
+  }
+]

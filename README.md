@@ -216,6 +216,17 @@ The library suite covers the parser, resolver, protocol, auth, and player
 adapters without requiring Spotify or the model servers. Live end-to-end tests
 require the services above.
 
+Phase 2 real-command corpus:
+
+```bash
+python3 tools/corpus_check.py --output docs/corpus-results-$(date +%F).md
+```
+
+This runs 50 English, Spanish, mixed, and ASR-stress prompts, records the
+transcript, parsed intent, resolved entity, feedback, and latency, and writes a
+per-language/per-category report. Use `--list`, `--start`, `--limit`,
+`--category`, or `--language` to run a subset.
+
 Phase 1 hardware-in-the-loop checks:
 
 ```bash

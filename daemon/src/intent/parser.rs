@@ -720,6 +720,18 @@ fn spanish_to_english(text: &str) -> String {
         ("escucha ", "play "),
         ("escuchar ", "play "),
     ];
+    // Spanish queue adds need both the verb and the trailing "a la cola".
+    for (prefix, english) in [("agrega ", "add "), ("añade ", "add "), ("anade ", "add ")] {
+        if lower.starts_with(prefix) {
+            let rest = &text[prefix.len()..];
+            let rest = rest
+                .replace(" a la cola", " to the queue")
+                .replace(" al queue", " to the queue")
+                .replace(" a la lista", " to the playlist");
+            return spanish_to_english(&format!("{english}{rest}"));
+        }
+    }
+
     for (spanish, english) in prefixes {
         if lower.starts_with(spanish) {
             let translated = format!("{english}{}", &text[spanish.len()..]);
@@ -1306,6 +1318,20 @@ mod tests {
             command("Play some music by Soda Studio"),
             Command::PlayArtist {
                 query: "Soda Studio".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn parses_spanish_queue_add() {
+        assert_eq!(
+            command("Agrega The Rumbling a la cola"),
+            Command::QueueTrack {
+                query: TrackQuery {
+                    title: "The Rumbling".to_owned(),
+                    artist: None,
+                    album: None,
+                }
             }
         );
     }
