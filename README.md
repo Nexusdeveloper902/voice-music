@@ -255,7 +255,9 @@ enabled.
   minimum free heap, and maximum uptime.
 - When the PC returns, the next connection logs `device diag` with those
   counters. A boot count of 1 and uptime near 24 h means the board survived
-  without a crash/reset.
+  without a crash/reset. The firmware now recreates a wedged WebSocket client
+  after two minutes offline, so a sleeping/absent host does not require a board
+  reboot.
 
 **Host-stack soak** (PC must stay on):
 

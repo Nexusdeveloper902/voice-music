@@ -477,6 +477,7 @@ static void voice_task(void *arg) {
     (void)arg;
     while (true) {
         const int64_t now = esp_timer_get_time();
+        ws_client_supervise();
 
         // The speaker feeds the microphone: never listen to our own reply.
         if (audio_tts_active()) {

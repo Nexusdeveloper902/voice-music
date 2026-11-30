@@ -9,6 +9,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "esp_websocket_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -22,6 +23,7 @@ static const char *TAG = "ws";
 static esp_websocket_client_handle_t s_client;
 static SemaphoreHandle_t s_send_lock;
 static volatile bool s_ready;
+static int64_t s_offline_since_us;
 static ws_feedback_cb_t s_feedback_cb;
 static ws_tts_done_cb_t s_tts_cb;
 static bool s_tts_enabled = true;
@@ -181,6 +183,8 @@ static void handle_text(const char *text, size_t len) {
         const cJSON *session = cJSON_GetObjectItemCaseSensitive(root, "session_id");
         ESP_LOGI(TAG, "authenticated; session=%s",
                  cJSON_IsString(session) ? session->valuestring : "?");
+        s_ready = true;
+        s_offline_since_us = 0;
         notify("ready", "Voice music");
         soak_note_ws_connect();
         char soak_json[256];
@@ -272,11 +276,17 @@ static void ws_event_handler(void *arg, esp_event_base_t base, int32_t event_id,
     case WEBSOCKET_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "websocket disconnected");
         s_ready = false;
+        if (s_offline_since_us == 0) {
+            s_offline_since_us = esp_timer_get_time();
+        }
         notify("offline", "Reconnecting");
         break;
     case WEBSOCKET_EVENT_ERROR:
         ESP_LOGE(TAG, "websocket error");
         s_ready = false;
+        if (s_offline_since_us == 0) {
+            s_offline_since_us = esp_timer_get_time();
+        }
         notify("error", "Network error");
         break;
     case WEBSOCKET_EVENT_DATA:
@@ -325,12 +335,7 @@ static void ws_event_handler(void *arg, esp_event_base_t base, int32_t event_id,
     }
 }
 
-esp_err_t ws_client_start(void) {
-    s_send_lock = xSemaphoreCreateMutex();
-    if (s_send_lock == NULL) {
-        return ESP_ERR_NO_MEM;
-    }
-
+static esp_err_t client_start(void) {
     esp_websocket_client_config_t cfg = {
         .uri = DAEMON_WS_URI,
         .reconnect_timeout_ms = 2000,
@@ -339,16 +344,56 @@ esp_err_t ws_client_start(void) {
         .task_stack = 6144,
         .task_prio = 5,
     };
-    audio_tts_set_done_callback(tts_finished);
     s_client = esp_websocket_client_init(&cfg);
     if (s_client == NULL) {
         return ESP_FAIL;
     }
-    ESP_RETURN_ON_ERROR(
-        esp_websocket_register_events(s_client, WEBSOCKET_EVENT_ANY,
-                                      ws_event_handler, NULL),
-        TAG, "register websocket events");
+    esp_err_t err = esp_websocket_register_events(
+        s_client, WEBSOCKET_EVENT_ANY, ws_event_handler, NULL);
+    if (err != ESP_OK) {
+        esp_websocket_client_destroy(s_client);
+        s_client = NULL;
+        return err;
+    }
+    s_rx_len = 0;
+    s_offline_since_us = esp_timer_get_time();
     return esp_websocket_client_start(s_client);
+}
+
+esp_err_t ws_client_start(void) {
+    if (s_send_lock == NULL) {
+        s_send_lock = xSemaphoreCreateMutex();
+        if (s_send_lock == NULL) {
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    audio_tts_set_done_callback(tts_finished);
+    return client_start();
+}
+
+void ws_client_supervise(void) {
+    if (s_ready || s_client == NULL) {
+        return;
+    }
+    const int64_t now = esp_timer_get_time();
+    if (s_offline_since_us == 0) {
+        s_offline_since_us = now;
+        return;
+    }
+    // The underlying client can wedge after a host suspend or a half-open TCP
+    // socket. Recreate it after two minutes instead of waiting for a reboot.
+    if (now - s_offline_since_us < 120LL * 1000 * 1000) {
+        return;
+    }
+    ESP_LOGW(TAG, "websocket offline for 2 min; restarting client");
+    esp_websocket_client_stop(s_client);
+    esp_websocket_client_destroy(s_client);
+    s_client = NULL;
+    s_ready = false;
+    notify("offline", "Reconnecting");
+    if (client_start() != ESP_OK) {
+        ESP_LOGE(TAG, "websocket restart failed");
+    }
 }
 
 bool ws_client_ready(void) { return s_ready; }

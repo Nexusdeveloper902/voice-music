@@ -10,6 +10,7 @@ typedef void (*ws_feedback_cb_t)(const char *state, const char *text);
 typedef void (*ws_tts_done_cb_t)(void);
 
 esp_err_t ws_client_start(void);
+void ws_client_supervise(void);
 bool ws_client_ready(void);
 void ws_client_set_feedback_callback(ws_feedback_cb_t callback);
 void ws_client_set_tts_callback(ws_tts_done_cb_t callback);
