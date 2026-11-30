@@ -1522,6 +1522,11 @@ async fn send_followup_end(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
 
 /// Send a feedback message and, for spoken replies, the matching TTS audio.
 async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) -> Result<()> {
+    debug!(
+        state = %feedback.state,
+        text = ?feedback.text,
+        "device feedback sent"
+    );
     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
     if feedback.state == "error" {
         info!(

@@ -209,6 +209,19 @@ The library suite covers the parser, resolver, protocol, auth, and player
 adapters without requiring Spotify or the model servers. Live end-to-end tests
 require the services above.
 
+Phase 1 hardware-in-the-loop checks:
+
+```bash
+python3 tools/hil_check.py --board-ip <board-ip> --wlan-iface <wifi-interface>
+```
+
+This prompts 20 voice commands, the three BOOT gestures, an ICMP jitter/loss
+check, RSSI when `--wlan-iface` is given, and a daemon-reconnect check. It writes
+a Markdown report and measures wake → transcript → feedback latency from the
+daemon journal. Use `--skip-*` to omit a section. The harness needs the daemon’s
+debug log line `device feedback sent`; set `RUST_LOG=debug` if it is not already
+enabled.
+
 GitHub Actions runs the daemon library tests and formatting check on pushes and
 pull requests.
 
