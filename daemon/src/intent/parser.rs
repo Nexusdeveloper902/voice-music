@@ -860,7 +860,7 @@ impl Patterns {
                 r"^(?:(?i:mute)|(?i:silence))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
             ),
             unmute: r(
-                r"^(?:(?i:unmute)|(?i:un)[ -]?(?i:mute)|(?:(?i:turn) (?:(?i:the) )?(?i:sound) (?i:back) (?i:on))|(?:(?i:sound) (?i:on)))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
+                r"^(?:(?i:unmute)|(?:(?i:un)|(?i:on))[ -]?(?i:mute)|(?:(?i:turn) (?:(?i:the) )?(?i:sound) (?i:back) (?i:on))|(?:(?i:sound) (?i:on)))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
             ),
             shuffle: r(
                 r"^(?:(?i:shuffle)(?: (?:(?i:on)|(?i:off)))?|(?:(?i:turn) (?:(?i:on)|(?i:off)) (?i:shuffle))|(?:(?i:enable)|(?i:disable)) (?i:shuffle)|(?:(?i:shuffle) (?:(?i:the) )?(?:(?i:music)|(?i:queue))))$",
@@ -1746,6 +1746,7 @@ mod tests {
         assert_eq!(command("Mute"), Command::Mute);
         assert_eq!(command("Unmute"), Command::Unmute);
         assert_eq!(command("Un Mute"), Command::Unmute);
+        assert_eq!(command("On mute"), Command::Unmute);
         assert_eq!(command("un-mute"), Command::Unmute);
     }
 

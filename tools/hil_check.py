@@ -35,20 +35,22 @@ class Step:
     prompt: str
     expect: tuple[str, ...]
     feedback_state: str | None = None
+    feedback_text: str | None = None
     kind: str = "voice"
     action: str | None = None
 
 
 VOICE_STEPS: list[Step] = [
-    Step("Track by artist", "Play Crimen by Gustavo Cerati", ("PlayTrack",), "playing"),
-    Step("Track by artist", "Play Zoom by Soda Stereo", ("PlayTrack", "Zoom"), "playing"),
-    Step("Main playlist", "Play my main playlist", ("PlayPlaylist", "Musica"), "playing"),
-    Step("Artist", "Play some music by Soda Stereo", ("PlayArtist", "Soda Stereo"), "playing"),
+    Step("Track by artist", "Play Crimen by Gustavo Cerati", ("PlayTrack",), "playing", "Crimen"),
+    Step("Track by artist", "Play Zoom by Soda Stereo", ("PlayTrack",), "playing", "Zoom"),
+    Step("Main playlist", "Play my main playlist", ("PlayPlaylist",), "playing", "Musica"),
+    Step("Artist", "Play some music by Soda Stereo", ("PlayArtist",), "playing", "Soda Stereo"),
     Step(
         "Album",
         "Play the album El regreso by Andrés Calamaro",
-        ("PlayAlbum", "El regreso"),
+        ("PlayAlbum",),
         "playing",
+        "El regreso",
     ),
     Step("Transport", "Next", ("Next",), "sent"),
     Step("Transport", "Previous", ("Previous",), "sent"),
@@ -60,7 +62,7 @@ VOICE_STEPS: list[Step] = [
     Step("Volume", "Mute", ("Mute",), None),
     Step("Volume", "Unmute", ("Unmute",), None),
     Step("State", "What's playing", ("NowPlaying",), None),
-    Step("Queue", "Add The Rumbling to the queue", ("QueueTrack", "Rumbling"), None),
+    Step("Queue", "Add The Rumbling to the queue", ("QueueTrack",), "queued", "The Rumbling"),
     Step("Seek", "Skip ahead 30 seconds", ("SeekRelative", "30000"), None),
     Step("Seek", "Start over", ("Seek", "0"), None),
     Step("Transfer", "Move playback here", ("TransferHere",), None),
@@ -69,6 +71,7 @@ VOICE_STEPS: list[Step] = [
         "Play La Excepción by Gustavo Cerati",
         ("PlayTrack",),
         "playing",
+        "La Excepción",
     ),
 ]
 
@@ -277,6 +280,16 @@ def run_voice_step(
         if step.feedback_state and state != step.feedback_state:
             print(
                 f"  FAIL: expected feedback {step.feedback_state}, got {state}; "
+                f"transcript={detail}"
+            )
+            continue
+        actual_text = ""
+        text_match = re.search(r'text=Some\("(.*)"\)', feedback.message)
+        if text_match:
+            actual_text = text_match.group(1)
+        if step.feedback_text and step.feedback_text.lower() not in actual_text.lower():
+            print(
+                f"  FAIL: expected feedback entity {step.feedback_text!r}, got {actual_text!r}; "
                 f"transcript={detail}"
             )
             continue
