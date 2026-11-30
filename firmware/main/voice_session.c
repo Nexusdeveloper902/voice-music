@@ -46,6 +46,7 @@ static bool s_wake_mode;
 static bool s_confirm_mode;
 static volatile bool s_confirm_pending;
 static volatile bool s_confirm_listen;
+static char s_confirm_label[96];
 static bool s_clarify_mode;
 static volatile bool s_clarify_pending;
 static volatile bool s_clarify_listen;
@@ -229,6 +230,10 @@ static void feedback_cb(const char *state, const char *text) {
             play_voice_chime(strncmp(body, "Voice on", 8) == 0);
         }
     } else if (strcmp(title, "confirm") == 0) {
+        // Keep the actual question on the OLED; without TTS the user has no
+        // other clue what they are confirming.
+        snprintf(s_confirm_label, sizeof(s_confirm_label), "%s",
+                 body != NULL && body[0] != '\0' ? body : "Say yes or no");
         // The spoken question plays first; the follow-up microphone window
         // starts when the daemon sends tts.end.
         s_confirm_pending = ws_client_tts_enabled();
@@ -287,10 +292,13 @@ static void start_utterance(const char *reason) {
     audio_set_streaming(true);
     ESP_LOGI(TAG, "utterance %lu started",
              (unsigned long)s_utterance_id);
-    ui_set("listening", s_confirm_mode ? "Yes or no?"
-                       : s_clarify_mode ? "Say a song"
-                       : s_followup_mode ? "Listening"
-                                         : "Release to send");
+    ui_set(s_confirm_mode ? "confirm" : "listening",
+           s_confirm_mode
+               ? (s_confirm_label[0] != '\0' ? s_confirm_label
+                                              : "Say yes or no")
+               : s_clarify_mode ? "Say a song"
+               : s_followup_mode ? "Listening"
+                                 : "Release to send");
 }
 
 void voice_session_notify_tts_done(void) {

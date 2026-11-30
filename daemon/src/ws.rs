@@ -481,6 +481,35 @@ fn confirmation_answer(text: &str) -> Option<bool> {
         "negativo",
     ];
 
+    // Word splitting is fragile for short answers: Whisper often emits "y es"
+    // for "yes" or "y e s" for a slow answer.  Compare the compact form too.
+    let compact: String = words.concat();
+    const YES_COMPACT: [&str; 16] = [
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "sure",
+        "ok",
+        "okay",
+        "correct",
+        "si",
+        "sí",
+        "claro",
+        "dale",
+        "correcto",
+        "vale",
+        "exacto",
+        "afirmativo",
+    ];
+    const NO_COMPACT: [&str; 6] = ["no", "nope", "nah", "nel", "nop", "negativo"];
+    if YES_COMPACT.contains(&compact.as_str()) {
+        return Some(true);
+    }
+    if NO_COMPACT.contains(&compact.as_str()) {
+        return Some(false);
+    }
+
     let first = words.first().copied().unwrap_or("");
     let last = words.last().copied().unwrap_or("");
     let short = words.len() <= 6;
@@ -1587,10 +1616,31 @@ mod tests {
 
     #[test]
     fn recognizes_confirmation_answers() {
-        for answer in ["yes", "yes please", "sí", "si", "dale", "claro", "ok"] {
+        for answer in [
+            "yes",
+            "yes please",
+            "sí",
+            "si",
+            "dale",
+            "claro",
+            "ok",
+            "y es",
+            "Y es",
+            "y e s",
+            "ye s",
+            "y es.",
+            "sí, por favor",
+        ] {
             assert_eq!(confirmation_answer(answer), Some(true), "answer: {answer}");
         }
-        for answer in ["no", "no thanks", "nope", "cancel", "cancelar"] {
+        for answer in [
+            "no",
+            "no thanks",
+            "nope",
+            "cancel",
+            "cancelar",
+            "no, gracias",
+        ] {
             assert_eq!(confirmation_answer(answer), Some(false), "answer: {answer}");
         }
         assert_eq!(confirmation_answer("play something else"), None);
