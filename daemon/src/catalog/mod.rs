@@ -86,6 +86,8 @@ pub enum CatalogError {
     Uncertain,
     #[error("Spotify response could not be parsed: {0}")]
     Parse(String),
+    #[error("unsupported Spotify operation: {0}")]
+    Unsupported(String),
     #[error("token storage error: {0}")]
     Storage(String),
 }
@@ -634,6 +636,10 @@ impl SpotifyCatalog {
             }
             if let Some(body) = &body {
                 request = request.json(body);
+            } else if method == Method::PUT || method == Method::POST {
+                // Spotify returns 411 for body-less PUTs unless the length is
+                // explicit (e.g. saving a track to Liked Songs).
+                request = request.header(reqwest::header::CONTENT_LENGTH, "0");
             }
             let response = request
                 .send()
@@ -670,9 +676,14 @@ impl SpotifyCatalog {
             if status == StatusCode::NO_CONTENT {
                 return Ok(Value::Null);
             }
-            let value: Value = response
-                .json()
+            let bytes = response
+                .bytes()
                 .await
+                .map_err(|err| CatalogError::Parse(err.to_string()))?;
+            if bytes.is_empty() {
+                return Ok(Value::Null);
+            }
+            let value: Value = serde_json::from_slice(&bytes)
                 .map_err(|err| CatalogError::Parse(err.to_string()))?;
             if let Some(key) = cache_key.as_ref() {
                 let mut cache = self.get_cache.lock().await;
@@ -892,6 +903,34 @@ impl SpotifyCatalog {
 
     pub async fn play_artist_context(&self, uri: &str) -> Result<(), CatalogError> {
         self.play_context(uri).await
+    }
+
+    /// Save or remove the current track in the user's Liked Songs.
+    ///
+    /// February 2026 Development Mode apps use the generic library endpoint;
+    /// the old `/me/tracks?ids=...` route returns 403.
+    pub async fn set_track_saved(&self, uri: &str, saved: bool) -> Result<(), CatalogError> {
+        if !uri.starts_with("spotify:track:") || uri.len() <= "spotify:track:".len() {
+            return Err(CatalogError::Unsupported(
+                "only Spotify tracks can be liked".to_owned(),
+            ));
+        }
+        let method = if saved { Method::PUT } else { Method::DELETE };
+        self.request_json(method, "/me/library", &[("uris", uri.to_owned())], None)
+            .await?;
+        Ok(())
+    }
+
+    /// Start the user's Liked Songs context through the active Connect device.
+    pub async fn play_liked_songs(&self) -> Result<(), CatalogError> {
+        self.request_json(
+            Method::PUT,
+            "/me/player/play",
+            &[],
+            Some(serde_json::json!({"context_uri": "spotify:collection:tracks"})),
+        )
+        .await?;
+        Ok(())
     }
 }
 

@@ -25,6 +25,8 @@ No cloud speech services. Audio stays on the LAN.
   transport, volume, queue, seek, repeat/shuffle, now-playing, and TTS control.
 - **Spotify via Soloist** — Spotify Connect playback through the official
   headless Soloist client, plus the Spotify Web API for catalog/search/library.
+- **Likes and Liked Songs** — like the current track, remove it from Liked Songs,
+  and start the Liked Songs context by voice.
 - **OLED + physical controls** — push-to-talk, media taps, volume buttons, and a
   long-press TTS toggle with rising/falling confirmation chimes.
 - **Authenticated device link** — preshared-key HMAC handshake, replay
@@ -161,6 +163,8 @@ Volume 40 / louder / quieter / mute
 Add The Rumbling to the queue
 What's playing?
 Move playback here
+I like this song
+Play my liked songs
 Turn off your voice
 ```
 
@@ -244,7 +248,9 @@ pull requests.
 - **TTS model reload** can take seconds when the model files are evicted from
   the page cache. Keeping TTS warm is the default; disabling it frees roughly
   1.0 GiB host RAM and 2.2 GiB VRAM.
-- Likes, liked songs, and clear-queue are not implemented yet.
+- Clear-queue is not implemented because Spotify does not expose a clear-queue
+  command. “Dislike” removes the current track from Liked Songs; it does not
+  teach Spotify’s recommendations.
 - The 24-hour soak and fault-injection suite are not complete.
 
 ## Roadmap

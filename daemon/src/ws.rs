@@ -999,6 +999,33 @@ async fn set_tts(ws: &mut Ws, state: &Arc<AppState>, enabled: bool) -> Result<Fe
     })
 }
 
+async fn set_current_track_saved(state: &Arc<AppState>, saved: bool) -> Result<Feedback> {
+    let playback = match state.player.state().await {
+        Ok(playback) => playback,
+        Err(err) => return Ok(controller_feedback(&err)),
+    };
+    let Some(track) = playback.item else {
+        return Ok(Feedback::error(
+            "nothing_playing",
+            "Nothing is playing",
+            false,
+        ));
+    };
+    match state.catalog.set_track_saved(&track.uri, saved).await {
+        Ok(()) => Ok(Feedback {
+            state: if saved { "liked" } else { "unliked" }.to_owned(),
+            text: Some(if saved {
+                format!("Liked {}", track_text(&track.name, &track.artists))
+            } else {
+                format!("Removed {} from Liked Songs", track.name)
+            }),
+            code: None,
+            retryable: None,
+        }),
+        Err(err) => Ok(catalog_feedback(&err)),
+    }
+}
+
 async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -> Result<Feedback> {
     match command {
         Command::SetTts { enabled } => set_tts(ws, state, enabled).await,
@@ -1191,14 +1218,22 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
                 None => Ok(catalog_feedback(&CatalogError::NoResults)),
             }
         }
-        Command::PlayLikedSongs => Ok(Feedback::error(
+        Command::PlayLikedSongs => {
+            if let Err(err) = state.catalog.play_liked_songs().await {
+                return Ok(catalog_feedback(&err));
+            }
+            // The Web API returns 204 before Connect reports the new state.
+            tokio::time::sleep(Duration::from_millis(350)).await;
+            match state.player.state().await {
+                Ok(playback) => Ok(playback_feedback(&playback)),
+                Err(_) => Ok(Feedback::state("sent")),
+            }
+        }
+        Command::Like => set_current_track_saved(state, true).await,
+        Command::Dislike => set_current_track_saved(state, false).await,
+        Command::ClearQueue => Ok(Feedback::error(
             "unsupported",
-            "Liked Songs playback is not wired yet",
-            false,
-        )),
-        Command::Like | Command::Dislike | Command::ClearQueue => Ok(Feedback::error(
-            "unsupported",
-            "That command is not implemented yet",
+            "Spotify does not expose a clear-queue command",
             false,
         )),
         Command::Shuffle { .. } | Command::Repeat { .. } => Ok(Feedback::error(
@@ -1274,6 +1309,10 @@ fn catalog_feedback(error: &CatalogError) -> Feedback {
         CatalogError::Storage(message) => {
             warn!(error = %message, "Spotify token storage failed");
             Feedback::error("spotify_auth_error", "Spotify token storage failed", false)
+        }
+        CatalogError::Unsupported(message) => {
+            warn!(error = %message, "unsupported Spotify operation");
+            Feedback::error("unsupported", message.clone(), false)
         }
     }
 }
@@ -1567,7 +1606,7 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
     }
     let spoken = matches!(
         feedback.state.as_str(),
-        "playing" | "confirm" | "uncertain" | "not_found" | "clarify"
+        "playing" | "confirm" | "uncertain" | "not_found" | "clarify" | "liked" | "unliked"
     ) || matches!(
         feedback.code.as_deref(),
         Some("not_found") | Some("uncertain")
