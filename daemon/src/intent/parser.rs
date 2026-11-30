@@ -822,7 +822,7 @@ impl Patterns {
                 r"^(?i:play )?(?:(?i:my|the) )?(?:(?i:liked) (?i:songs|music)|(?i:favorites?)|(?i:favourites?)|(?:(?i:saved) (?i:songs))|(?i:library))$",
             ),
             queue_add_to: r(
-                r"^(?:(?i:add)|(?i:put)) (.+?) (?:(?i:to)|(?i:in)) (?:(?i:the) )?(?:(?i:queue)|(?i:playlist)|(?i:cue))$",
+                r"^(?:(?i:add)|(?i:put)) (.+?) (?:(?i:to)|(?i:in)) (?:(?i:the) )?(?:(?i:queue)|(?i:playlist)|(?i:cue)|(?i:cube))$",
             ),
             queue_bare: r(r"^(?:(?i:queue up)|(?i:queue)) (.+)$"),
             queue_next: r(r"^(?i:play) (.+?) (?i:next)$"),
@@ -1285,6 +1285,27 @@ mod tests {
             command("repeat off"),
             Command::Repeat {
                 mode: RepeatMode::Off
+            }
+        );
+    }
+
+    #[test]
+    fn parses_hil_asr_variants() {
+        assert_eq!(command("On mute"), Command::Unmute);
+        assert_eq!(
+            command("Add the rumbling to the cube"),
+            Command::QueueTrack {
+                query: TrackQuery {
+                    title: "the rumbling".to_owned(),
+                    artist: None,
+                    album: None,
+                }
+            }
+        );
+        assert_eq!(
+            command("Play some music by Soda Studio"),
+            Command::PlayArtist {
+                query: "Soda Studio".to_owned()
             }
         );
     }

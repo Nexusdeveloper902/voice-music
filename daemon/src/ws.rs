@@ -1149,18 +1149,48 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             },
             Err(err) => Ok(catalog_feedback(&err)),
         },
-        Command::QueueTrack { query } => match state.catalog.search_track(&query).await {
-            Ok(track) => match state.player.queue_track(&track.uri).await {
-                Ok(()) => Ok(Feedback {
-                    state: "queued".to_owned(),
-                    text: Some(track_text(&track.name, &track.artists)),
-                    code: None,
-                    retryable: None,
-                }),
-                Err(err) => Ok(controller_feedback(&err)),
-            },
-            Err(err) => Ok(catalog_feedback(&err)),
-        },
+        Command::QueueTrack { query } => {
+            let track = if query.artist.is_none() {
+                state.catalog.local_track(&query).await
+            } else {
+                None
+            };
+            let track = match track {
+                Some(track) => Some(track),
+                None => match state.catalog.search_track(&query).await {
+                    Ok(track) => Some(track),
+                    Err(CatalogError::NoResults) if query.artist.is_none() => {
+                        // Queue requests do not have a yes/no confirmation path,
+                        // so only accept a strong phonetic match.
+                        match state.catalog.phonetic_candidate(&query.title).await {
+                            Some((track, score)) if score >= 0.75 => {
+                                debug!(
+                                    heard = %query.title,
+                                    resolved = %track.name,
+                                    score,
+                                    "queue phonetic correction"
+                                );
+                                Some(track)
+                            }
+                            _ => None,
+                        }
+                    }
+                    Err(err) => return Ok(catalog_feedback(&err)),
+                },
+            };
+            match track {
+                Some(track) => match state.player.queue_track(&track.uri).await {
+                    Ok(()) => Ok(Feedback {
+                        state: "queued".to_owned(),
+                        text: Some(track_text(&track.name, &track.artists)),
+                        code: None,
+                        retryable: None,
+                    }),
+                    Err(err) => Ok(controller_feedback(&err)),
+                },
+                None => Ok(catalog_feedback(&CatalogError::NoResults)),
+            }
+        }
         Command::PlayLikedSongs => Ok(Feedback::error(
             "unsupported",
             "Liked Songs playback is not wired yet",
