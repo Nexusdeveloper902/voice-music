@@ -8,10 +8,10 @@ playback control.
 No cloud speech services. Audio stays on the LAN.
 
 > **Status:** working prototype. Wake word, streaming ASR, local TTS, Spotify
-> playback, OLED, buttons, and TTS model offload are implemented. The formal
-> Phase 1 hardware-in-the-loop exit test and long-run stability work are still
-> pending. Wake-word false accepts are an active issue; see
-> [Known issues](#known-issues).
+> playback, OLED, buttons, and TTS model offload are implemented. The Phase 1
+> hardware-in-the-loop exit gate passed 23/23 on 2026-11-30. Phase 2 accuracy
+> (real-command corpus, language benchmark) and Phase 3 soak/ops remain. Wake-word
+> false accepts are an active tuning area; see [Known issues](#known-issues).
 
 ## Features
 

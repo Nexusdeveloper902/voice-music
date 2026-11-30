@@ -13,6 +13,20 @@ Legend:
 
 ---
 
+## Phase 1 exit gate (2026-11-30)
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| 20 voice commands end-to-end | **23/23 passed** | [`hil-results-2026-11-30.md`](hil-results-2026-11-30.md) |
+| BOOT single/double/triple gestures | **PASS** | Same report |
+| Wake → ASR → action latency | Speech 3.3–5.1 s (user speaking), ASR 0.34–0.49 s, action 1–606 ms | Same report |
+| Wi-Fi latency/jitter/loss | 0% loss; RTT avg 6.2 ms, mdev 2.6 ms | Same report |
+| Reconnect after daemon restart | **PASS in 2.7 s** | Same report |
+
+Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part of this gate.
+
+---
+
 ## 1. Desktop environment
 
 | Claim | Status | Evidence |
