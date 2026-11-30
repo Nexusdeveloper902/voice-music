@@ -320,6 +320,9 @@ def main() -> int:
     ]
     if args.failed:
         selected_ids.extend(failed_ids_from_report(args.failed))
+    if args.failed and not selected_ids:
+        print(f"No failures found in {args.failed}")
+        return 0
     if selected_ids:
         wanted = set(selected_ids)
         corpus = [row for row in corpus if row.id in wanted]
