@@ -286,18 +286,24 @@ def summary(rows: list[dict], output: Path, started: datetime, errors: list[str]
         )
 
     vram = [r["vram_used_gib"] for r in rows if r["vram_used_gib"] is not None]
-    asr = [r["asr"]["ms"] for r in rows if r.get("asr", {}).get("ms")]
-    tts = [r["tts"]["ms"] for r in rows if r.get("tts", {}).get("ms")]
+    asr_checks = [r["asr"] for r in rows if r.get("asr")]
+    tts_checks = [r["tts"] for r in rows if r.get("tts")]
+    tts_active = [check for check in tts_checks if check.get("ok") is not None]
+    tts_skipped = len(tts_checks) - len(tts_active)
     pings = [r["ping"]["avg_ms"] for r in rows if r.get("ping", {}).get("avg_ms")]
+    journal: dict[str, int] = {}
+    for row in rows:
+        for key, value in (row.get("journal") or {}).items():
+            journal[key] = journal.get(key, 0) + value
     lines += [
         "",
         "## Health",
         "",
         f"- VRAM max: {max(vram):.2f} GiB" if vram else "- VRAM: unavailable",
-        f"- ASR checks: {len(asr)}; fail {sum(1 for r in rows if r.get('asr') and not r['asr'].get('ok'))}",
-        f"- TTS checks: {len(tts)}; fail {sum(1 for r in rows if r.get('tts') and r['tts'].get('ok') is False)}",
+        f"- ASR checks: {len(asr_checks)}; fail {sum(1 for check in asr_checks if not check.get('ok'))}",
+        f"- TTS checks: {len(tts_active)}; fail {sum(1 for check in tts_active if check.get('ok') is False)}; skipped {tts_skipped}",
         f"- Board ping avg: {statistics.mean(pings):.2f} ms" if pings else "- Board ping: unavailable",
-        f"- Journal: {rows[-1]['journal']}",
+        f"- Journal totals: {journal or 'none'}",
     ]
     if errors:
         lines += ["", "## Harness errors", ""] + [f"- {e}" for e in errors[-20:]]

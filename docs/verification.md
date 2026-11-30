@@ -33,6 +33,19 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   Reports: [`corpus-results-2026-11-30.md`](corpus-results-2026-11-30.md) and
   [`corpus-rerun-2026-11-30.md`](corpus-rerun-2026-11-30.md).
 
+### Phase 3 host soak baseline (2026-11-30)
+
+- **1.99 h, 119 samples, PASS for the baseline.** ASR 7/7 probes; TTS skipped
+  (disabled); board ping 5.42 ms average; daemon/ASR/Soloist PSS stable; VRAM
+  peak 4.84 of 15.92 GiB.
+- The run included a deliberate **130 s daemon outage** to verify the firmware
+  WebSocket supervisor. The board reconnected in **0.5 s** without a reboot
+  (`boots` stayed 2). This is therefore a reconnect test, not a clean 24 h
+  uptime result.
+- Full 24 h full-stack soak still requires the PC to remain on; the board-only
+  24 h soak is tracked separately. Report:
+  [`soak-results-2026-11-30.md`](soak-results-2026-11-30.md).
+
 ---
 
 ## 1. Desktop environment
