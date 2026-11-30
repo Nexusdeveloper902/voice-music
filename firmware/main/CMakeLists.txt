@@ -5,6 +5,7 @@ idf_component_register(
         "buttons.c"
         "font5x7.c"
         "oled.c"
+        "soak.c"
         "voice_session.c"
         "wifi.c"
         "ws_client.c"

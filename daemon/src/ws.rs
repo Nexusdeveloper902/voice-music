@@ -596,6 +596,10 @@ async fn handle_text(
         "ping" => {
             send_json(ws, "pong", json!({})).await?;
         }
+        "diag" => {
+            let diag: Value = message.payload()?;
+            info!(device_id = %lease.device_id(), diag = %diag, "device diag");
+        }
         "config.set" => {
             let config: ConfigSet = message.payload()?;
             state.set_tts_enabled(config.tts_enabled);

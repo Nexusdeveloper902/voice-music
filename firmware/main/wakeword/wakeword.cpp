@@ -13,6 +13,7 @@
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/micro_resource_variable.h"
 #include "audio.h"
+#include "soak.h"
 #include "voice_session.h"
 
 extern "C" const uint8_t wake_model_tflite_start[]
@@ -194,6 +195,7 @@ static void process_feature(const int8_t *features) {
         memset(s_probabilities, 0, sizeof(s_probabilities));
         s_probability_index = 0;
         s_cooldown_features = 200; // 2 s of 10 ms features
+        soak_note_wake();
         voice_session_notify_wake();
     }
 }

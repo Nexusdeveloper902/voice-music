@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "oled.h"
+#include "soak.h"
 #include "voice_session.h"
 #include "wakeword.h"
 #include "wifi.h"
@@ -29,6 +30,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(err);
 
     ESP_LOGI(TAG, "reset reason: %d", (int)esp_reset_reason());
+    soak_init();
 
     esp_chip_info_t chip;
     esp_chip_info(&chip);
@@ -84,6 +86,7 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "ready: hold BOOT to talk; tap BOOT for play/pause");
     while (true) {
+        soak_tick();
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }

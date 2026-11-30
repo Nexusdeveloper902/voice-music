@@ -246,6 +246,29 @@ daemon journal. Use `--skip-*` to omit a section. The harness needs the daemonâ€
 debug log line `device feedback sent`; set `RUST_LOG=debug` if it is not already
 enabled.
 
+### Soak testing
+
+**Board-only overnight soak** (PC can be off):
+
+- Leave the board on its charger for 24 h. The firmware keeps counters in NVS:
+  boots, Wi-Fi connects, WebSocket authenticated connects, wake detections,
+  minimum free heap, and maximum uptime.
+- When the PC returns, the next connection logs `device diag` with those
+  counters. A boot count of 1 and uptime near 24 h means the board survived
+  without a crash/reset.
+
+**Host-stack soak** (PC must stay on):
+
+```bash
+python3 tools/soak_check.py --hours 2 --interval 60 \
+  --board-ip <board-ip> --output ~/voice-music-soak/host
+```
+
+It samples daemon/ASR/TTS/Soloist memory and CPU, GPU VRAM, system memory/load,
+periodic ASR and TTS health, board ping, and daemon journal events. Add
+`--faults` to restart a service every four hours. A full-stack 24 h result still
+requires leaving the PC on for 24 h.
+
 GitHub Actions runs the daemon library tests and formatting check on pushes and
 pull requests.
 

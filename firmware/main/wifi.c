@@ -11,6 +11,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "soak.h"
 #include "secrets.h"
 
 static const char *TAG = "wifi";
@@ -86,6 +87,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id,
         ESP_LOGI(TAG, "got IPv4 " IPSTR, IP2STR(&event->ip_info.ip));
         s_retries = 0;
         s_connected = true;
+        soak_note_wifi_connect();
         xEventGroupSetBits(s_events, WIFI_CONNECTED_BIT);
     }
 }

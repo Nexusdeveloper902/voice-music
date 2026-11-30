@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "audio.h"
+#include "soak.h"
 #include "cJSON.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -181,6 +182,12 @@ static void handle_text(const char *text, size_t len) {
         ESP_LOGI(TAG, "authenticated; session=%s",
                  cJSON_IsString(session) ? session->valuestring : "?");
         notify("ready", "Voice music");
+        soak_note_ws_connect();
+        char soak_json[256];
+        soak_report_json(soak_json, sizeof(soak_json));
+        cJSON *diag = cJSON_CreateObject();
+        cJSON_AddStringToObject(diag, "soak", soak_json);
+        send_json(diag, "diag");
     } else if (strcmp(kind, "feedback") == 0) {
         handle_feedback(root);
     } else if (strcmp(kind, "error") == 0) {
