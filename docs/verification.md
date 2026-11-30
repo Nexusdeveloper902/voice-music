@@ -25,6 +25,14 @@ Legend:
 
 Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part of this gate.
 
+### Phase 2 corpus (2026-11-30)
+
+- **48/50 first pass; 50/50 after retry.** All languages/categories passed except
+  two queue commands whose first attempts were wake/ASR misses (`q01`, `q02`).
+  Both passed on retry; exact queue phrases have parser regression tests.
+  Reports: [`corpus-results-2026-11-30.md`](corpus-results-2026-11-30.md) and
+  [`corpus-rerun-2026-11-30.md`](corpus-rerun-2026-11-30.md).
+
 ---
 
 ## 1. Desktop environment
