@@ -1770,6 +1770,27 @@ mod tests {
                 }
             }
         );
+        // Corpus q01/q02 regression cases.
+        assert_eq!(
+            command("Add The Rumbling to the queue"),
+            Command::QueueTrack {
+                query: TrackQuery {
+                    title: "The Rumbling".to_owned(),
+                    artist: None,
+                    album: None,
+                }
+            }
+        );
+        assert_eq!(
+            command("Queue up Zoom"),
+            Command::QueueTrack {
+                query: TrackQuery {
+                    title: "Zoom".to_owned(),
+                    artist: None,
+                    album: None,
+                }
+            }
+        );
     }
 
     #[test]

@@ -274,6 +274,26 @@ def render(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def failed_ids_from_report(path: Path) -> list[str]:
+    """Read the IDs from the `## Failures` table of a corpus report."""
+    ids: list[str] = []
+    in_failures = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## Failures"):
+            in_failures = True
+            continue
+        if in_failures and line.startswith("## "):
+            break
+        if not in_failures or not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells or cells[0] in ("ID", "---") or set(cells[0]) <= {"-"}:
+            continue
+        if len(cells) > 1:
+            ids.append(cells[0])
+    return ids
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--unit", default="voicemusicd")
@@ -283,11 +303,29 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0, help="0 = all")
     parser.add_argument("--category", action="append", default=[])
     parser.add_argument("--language", action="append", default=[])
+    parser.add_argument("--ids", default="", help="comma-separated corpus IDs")
+    parser.add_argument(
+        "--failed",
+        type=Path,
+        default=None,
+        help="rerun only IDs in the Failures table of this report",
+    )
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--list", action="store_true", help="print commands and exit")
     args = parser.parse_args()
 
     corpus = load_corpus()
+    selected_ids: list[str] = [
+        item.strip() for item in args.ids.split(",") if item.strip()
+    ]
+    if args.failed:
+        selected_ids.extend(failed_ids_from_report(args.failed))
+    if selected_ids:
+        wanted = set(selected_ids)
+        corpus = [row for row in corpus if row.id in wanted]
+        missing = wanted - {row.id for row in corpus}
+        if missing:
+            print(f"Unknown corpus IDs: {', '.join(sorted(missing))}", file=sys.stderr)
     if args.category:
         corpus = [row for row in corpus if row.category in args.category]
     if args.language:

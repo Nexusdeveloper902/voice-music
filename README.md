@@ -225,7 +225,13 @@ python3 tools/corpus_check.py --output docs/corpus-results-$(date +%F).md
 This runs 50 English, Spanish, mixed, and ASR-stress prompts, records the
 transcript, parsed intent, resolved entity, feedback, and latency, and writes a
 per-language/per-category report. Use `--list`, `--start`, `--limit`,
-`--category`, or `--language` to run a subset.
+`--category`, or `--language` to run a subset. To rerun only the failures from a
+previous report:
+
+```bash
+python3 tools/corpus_check.py --failed docs/corpus-results-2026-11-30.md \
+  --output docs/corpus-rerun-$(date +%F).md
+```
 
 Phase 1 hardware-in-the-loop checks:
 
