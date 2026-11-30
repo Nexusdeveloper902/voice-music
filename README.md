@@ -215,10 +215,12 @@ pull requests.
 ## Known issues
 
 - **Wake-word false accepts**: the custom model can fire on music, lyrics, or
-  short room sounds. A pre-roll speech gate rejects clicks/breaths, and raw
-  pre-roll dumps are available for hard-negative collection. Disabling the wake
-  word during playback and/or retraining with collected negatives is the next
-  reliability step.
+  short room sounds. The firmware now resets the TFLite streaming state whenever
+  the detector returns to idle; this was the cause of repeated “Hmm”/“Okay”
+  triggers after a command. A 300 ms pre-roll speech gate rejects clicks/breaths,
+  and the v3 model was fine-tuned with those device hard negatives. Disabling the
+  wake word during playback remains an option if music is audible to the
+  microphone.
 - **No AEC**: voice control over loud speakers is unreliable; headphones are the
   primary use case.
 - **Follow-up windows** are intentionally off. Clarify/confirm prompts still

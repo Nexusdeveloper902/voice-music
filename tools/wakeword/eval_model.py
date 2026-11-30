@@ -42,17 +42,29 @@ def main() -> int:
     import librosa
     from microwakeword.inference import Model
 
-    model = Model(args.model, stride=3)
-
-    def score(path: Path) -> float | None:
+    def load_audio(path: Path) -> np.ndarray | None:
         try:
             audio, _ = librosa.load(str(path), sr=16000, mono=True)
         except Exception as exc:
             print(f"  skip {path.name}: {exc}")
             return None
-        if len(audio) < 0.3 * 16000:
+        # The TFLite frontend expects 16-bit PCM; librosa returns float32 in
+        # [-1, 1].  Feeding raw floats produces meaningless scores.
+        if audio.dtype != np.int16:
+            audio = np.clip(audio, -1.0, 1.0)
+            audio = (audio * 32767.0).astype(np.int16)
+        return audio
+
+    def score(path: Path) -> float | None:
+        audio = load_audio(path)
+        if audio is None or len(audio) < 0.3 * 16000:
             return None
-        return smoothed_max(model.predict_clip(audio, step_ms=args.step_ms), args.window)
+        # TFLite streaming state must be fresh for each clip; otherwise one
+        # wake phrase contaminates the scores of every clip after it.
+        clip_model = Model(args.model, stride=3)
+        return smoothed_max(
+            clip_model.predict_clip(audio, step_ms=args.step_ms), args.window
+        )
 
     def run(label: str, dirs: list[str]) -> list[tuple[Path, float]]:
         rows: list[tuple[Path, float]] = []

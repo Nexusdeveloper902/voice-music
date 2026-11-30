@@ -282,6 +282,15 @@ void wakeword_feed(const int16_t *samples, size_t count) {
 void wakeword_set_enabled(bool enabled) {
     s_enabled = enabled;
     if (enabled) {
+        // A streaming TFLite model keeps convolution/resource-variable state
+        // from the previous wake phrase. Without this reset, a short "Hmm" or
+        // "Okay" after a real command can inherit enough state to fire again.
+        if (s_interpreter != nullptr) {
+            const TfLiteStatus reset = s_interpreter->Reset();
+            if (reset != kTfLiteOk) {
+                ESP_LOGW(TAG, "wake model state reset failed");
+            }
+        }
         s_stride_step = 0;
         s_probability_index = 0;
         memset(s_probabilities, 0, sizeof(s_probabilities));

@@ -50,9 +50,9 @@ TF_CPP_MIN_LOG_LEVEL=2 nice -n 10 \
     --residual_connection '0,0,0,0' \
     --first_conv_filters 32 --first_conv_kernel_size 5 --stride 3
 
-model="$ws/train/trained_models/wakeword_v2/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite"
+model="$ws/train/trained_models/wakeword_v3/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite"
 echo
 echo "== result =="
 ls -lh "$model"
 echo "ROC report:"
-cat "$ws/train/trained_models/wakeword_v2/tflite_stream_state_internal_quant/tflite_streaming_roc.txt"
+cat "$ws/train/trained_models/wakeword_v3/tflite_stream_state_internal_quant/tflite_streaming_roc.txt"

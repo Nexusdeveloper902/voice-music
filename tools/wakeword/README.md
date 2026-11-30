@@ -110,7 +110,7 @@ RESUME=1 ./tools/wakeword/train_wakeword.sh
 Output:
 
 ```text
-~/src/microwakeword/train/trained_models/wakeword_v2/
+~/src/microwakeword/train/trained_models/wakeword_v3/
   tflite_stream_state_internal_quant/stream_state_internal_quant.tflite
   tflite_stream_state_internal_quant/tflite_streaming_roc.txt
 ```
@@ -119,10 +119,53 @@ Evaluate on real device takes (and real command negatives):
 
 ```bash
 ~/src/microwakeword/.venv/bin/python tools/wakeword/eval_model.py \
-  --model ~/src/microwakeword/train/trained_models/wakeword_v2/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite \
+  --model ~/src/microwakeword/train/trained_models/wakeword_v3/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite \
   --positives ~/src/microwakeword/user_eval \
   --negatives /tmp/opencode
 ```
+
+`eval_model.py` creates a fresh TFLite interpreter for every clip. The streaming
+model carries convolution/resource-variable state; sharing one interpreter makes
+the score depend on the previous clip and produces misleading “4/4” results.
+The firmware does the same reset in `wakeword_set_enabled(true)` via
+`MicroInterpreter::Reset()`.
+
+## Hard negatives and state reset
+
+The firmware resets the TFLite state whenever the wake word is re-enabled. If
+you add a new false-wake recording:
+
+```bash
+cd ~/Documents/voice-music
+# Put raw 16 kHz mono clips here (not committed):
+mkdir -p ~/src/microwakeword/user_false_wakes/wav
+cp /tmp/opencode/utterance-*-pre-*.wav ~/src/microwakeword/user_false_wakes/wav/
+```
+
+Generate negative features and add a provider to
+`training_parameters.yaml`:
+
+```bash
+~/src/microwakeword/.venv/bin/python tools/wakeword/prepare_features.py \
+  --workspace ~/src/microwakeword \
+  --input-dirs user_false_wakes/wav \
+  --combined user_false_wakes/all \
+  --output negative_datasets/user_false_wakes
+```
+
+```yaml
+  - features_dir: negative_datasets/user_false_wakes
+    sampling_weight: 30.0
+    penalty_weight: 1.0
+    truth: false
+    truncation_strategy: random
+    type: mmap
+```
+
+Real device wake pre-rolls can be added as a separate positive provider with
+`truth: true` (for example `train/generated_device_new_features`). Keep the raw
+audio and feature mmaps outside git; only the final `.tflite` and the training
+manifest are committed.
 
 Copy the TFLite to `firmware/main/models/wake_model.tflite`, then update
 `kProbabilityCutoff`, `kSlidingWindow`, and the arena sizes in

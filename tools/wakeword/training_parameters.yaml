@@ -1,5 +1,5 @@
 window_step_ms: 10
-train_dir: trained_models/wakeword_v2
+train_dir: trained_models/wakeword_v3
 
 features:
   - features_dir: generated_augmented_features_v2
@@ -32,8 +32,23 @@ features:
     truth: false
     truncation_strategy: split
     type: mmap
+  # Device wake pre-rolls from the real board. These are deliberately given a
+  # high sampling weight because the earlier device-eval set was tiny.
+  - features_dir: train/generated_device_new_features
+    sampling_weight: 20.0
+    penalty_weight: 1.0
+    truth: true
+    truncation_strategy: truncate_start
+    type: mmap
+  # Hard negatives: "Hmm.", "Okay.", and command speech that must not wake.
+  - features_dir: negative_datasets/user_false_wakes
+    sampling_weight: 30.0
+    penalty_weight: 1.0
+    truth: false
+    truncation_strategy: random
+    type: mmap
 
-training_steps: [6000]
+training_steps: [3000]
 positive_class_weight: [1]
 negative_class_weight: [20]
 learning_rates: [0.001]
