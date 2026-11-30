@@ -144,6 +144,9 @@ For repeatable startup, copy and adjust the units in
 | “Turn off your voice” / “Apaga tu voz” | Same as hold Vol+ |
 | “Turn your voice back on” / “Enciende tu voz” | Re-enable voice |
 
+“Previous” is sent to Spotify twice when the current track is past 3 seconds,
+because Spotify’s first previous press restarts the current track.
+
 The open follow-up window is disabled by default. New song/artist requests
 always require a fresh wake word (or BOOT push-to-talk).
 
