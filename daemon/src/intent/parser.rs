@@ -822,7 +822,7 @@ impl Patterns {
                 r"^(?i:play )?(?:(?i:my|the) )?(?:(?i:liked) (?i:songs|music)|(?i:favorites?)|(?i:favourites?)|(?:(?i:saved) (?i:songs))|(?i:library))$",
             ),
             queue_add_to: r(
-                r"^(?:(?i:add)|(?i:put)) (.+?) (?:(?i:to)|(?i:in)) (?:(?i:the) )?(?:(?i:queue)|(?i:playlist))$",
+                r"^(?:(?i:add)|(?i:put)) (.+?) (?:(?i:to)|(?i:in)) (?:(?i:the) )?(?:(?i:queue)|(?i:playlist)|(?i:cue))$",
             ),
             queue_bare: r(r"^(?:(?i:queue up)|(?i:queue)) (.+)$"),
             queue_next: r(r"^(?i:play) (.+?) (?i:next)$"),
@@ -860,7 +860,7 @@ impl Patterns {
                 r"^(?:(?i:mute)|(?i:silence))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
             ),
             unmute: r(
-                r"^(?:(?i:unmute)|(?:(?i:turn) (?:(?i:the) )?(?i:sound) (?i:back) (?i:on))|(?:(?i:sound) (?i:on)))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
+                r"^(?:(?i:unmute)|(?i:un)[ -]?(?i:mute)|(?:(?i:turn) (?:(?i:the) )?(?i:sound) (?i:back) (?i:on))|(?:(?i:sound) (?i:on)))(?: (?:(?i:the) )?(?:(?i:music)|(?i:sound)|(?i:audio)|(?i:it)))?$",
             ),
             shuffle: r(
                 r"^(?:(?i:shuffle)(?: (?:(?i:on)|(?i:off)))?|(?:(?i:turn) (?:(?i:on)|(?i:off)) (?i:shuffle))|(?:(?i:enable)|(?i:disable)) (?i:shuffle)|(?:(?i:shuffle) (?:(?i:the) )?(?:(?i:music)|(?i:queue))))$",
@@ -1303,6 +1303,7 @@ mod tests {
             "queue up Without Me",
             "add Without Me to queue",
             "put Without Me in the queue",
+            "add Without Me to the cue",
         ] {
             assert_eq!(
                 command(input),
@@ -1744,6 +1745,8 @@ mod tests {
         );
         assert_eq!(command("Mute"), Command::Mute);
         assert_eq!(command("Unmute"), Command::Unmute);
+        assert_eq!(command("Un Mute"), Command::Unmute);
+        assert_eq!(command("un-mute"), Command::Unmute);
     }
 
     #[test]

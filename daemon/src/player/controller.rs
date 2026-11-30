@@ -154,7 +154,22 @@ impl PlaybackController {
     }
 
     pub async fn previous(&self) -> Result<(), ControllerError> {
+        // Spotify treats "previous" as restart-current-track when the current
+        // position is past the first few seconds. Send a second previous in
+        // that case so the command always goes to the previous track.
+        const RESTART_THRESHOLD_MS: u64 = 3_000;
+        const SECOND_SKIP_DELAY: Duration = Duration::from_millis(350);
+        let position_ms = self
+            .backend
+            .state()
+            .await
+            .map(|state| state.position_ms)
+            .unwrap_or(0);
         self.backend.previous().await?;
+        if position_ms > RESTART_THRESHOLD_MS {
+            tokio::time::sleep(SECOND_SKIP_DELAY).await;
+            self.backend.previous().await?;
+        }
         Ok(())
     }
 
@@ -421,6 +436,24 @@ mod tests {
         let controller = controller(Arc::clone(&backend), None);
         controller.next().await.unwrap();
         assert_eq!(backend.calls(), vec!["next"]);
+    }
+
+    #[tokio::test]
+    async fn previous_skips_twice_when_past_the_restart_threshold() {
+        let backend = Arc::new(MockBackend::new());
+        backend.seek(5_000).await.unwrap();
+        let controller = controller(Arc::clone(&backend), None);
+        controller.previous().await.unwrap();
+        assert_eq!(backend.calls(), vec!["seek:5000", "previous", "previous"]);
+    }
+
+    #[tokio::test]
+    async fn previous_skips_once_near_the_start() {
+        let backend = Arc::new(MockBackend::new());
+        backend.seek(1_000).await.unwrap();
+        let controller = controller(Arc::clone(&backend), None);
+        controller.previous().await.unwrap();
+        assert_eq!(backend.calls(), vec!["seek:1000", "previous"]);
     }
 
     #[tokio::test]

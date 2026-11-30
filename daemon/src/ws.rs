@@ -1675,7 +1675,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn only_short_bare_text_qualifies_for_artist_recovery() {
         assert!(looks_like_bare_artist("Gustavo Cerati"));
         assert!(looks_like_bare_artist("Cerati"));

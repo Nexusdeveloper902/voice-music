@@ -142,8 +142,17 @@ def drain(journal: Journal, history: list[Event]) -> None:
 
 
 def wait_for(
-    journal: Journal, history: list[Event], predicate, timeout: float
+    journal: Journal,
+    history: list[Event],
+    predicate,
+    timeout: float,
+    include_history: bool = False,
+    min_us: int = 0,
 ) -> Event | None:
+    if include_history:
+        for event in history:
+            if event.us >= min_us and predicate(event.message):
+                return event
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -182,10 +191,15 @@ def find_wake(history: list[Event], before_us: int) -> Event | None:
 
 
 def run_voice_step(
-    journal: Journal, step: Step, timeout: float, retries: int
+    journal: Journal,
+    step: Step,
+    timeout: float,
+    retries: int,
+    backlog: list[Event],
 ) -> dict:
     for attempt in range(1, retries + 1):
-        history: list[Event] = []
+        history: list[Event] = list(backlog)
+        backlog.clear()
         drain(journal, history)
         print(f"\n  Say: “Hey, real quick — {step.prompt}”")
         print("  (If it asks to confirm a match, say “yes”.)", flush=True)
@@ -197,19 +211,37 @@ def run_voice_step(
             and "command=" in msg
             and all(part in msg for part in step.expect),
             timeout,
+            include_history=True,
         )
         if parsed is None:
             print(f"  MISS (attempt {attempt}/{retries}): no matching transcript.")
+            backlog.extend(history)
             continue
 
         wake = find_wake(history, parsed.us)
         wake_us = wake.us if wake else parsed.us
+        utterance_end = next(
+            (
+                event
+                for event in history
+                if wake_us <= event.us <= parsed.us
+                and "utterance ended" in event.message
+            ),
+            None,
+        )
+        speech_end_us = utterance_end.us if utterance_end else parsed.us
 
         feedback = wait_for(
-            journal, history, lambda msg: "device feedback sent" in msg, min(timeout, 8)
+            journal,
+            history,
+            lambda msg: "device feedback sent" in msg,
+            min(timeout, 8),
+            include_history=True,
+            min_us=parsed.us,
         )
         if feedback is None:
             print("  FAIL: no feedback logged.")
+            backlog.extend(history)
             continue
 
         state = feedback_state(feedback.message)
@@ -227,9 +259,12 @@ def run_voice_step(
                 lambda msg: "device feedback sent" in msg
                 and feedback_state(msg) not in (None, "confirm"),
                 20,
+                include_history=True,
+                min_us=feedback.us,
             )
             if final is None:
                 print("  FAIL: confirmation timed out.")
+                backlog.extend(history)
                 continue
             feedback = final
             state = feedback_state(feedback.message)
@@ -250,14 +285,17 @@ def run_voice_step(
             f"  PASS  transcript={detail!r}  state={state}"
             + (" (confirmed)" if confirmed else "")
         )
+        # Keep events that arrived after this feedback for the next prompt.
+        backlog.extend(event for event in history if event.us > feedback.us)
         return {
             "label": step.label,
             "prompt": step.prompt,
             "transcript": detail,
             "state": state or "",
             "confirmed": confirmed,
-            "wake_to_asr_ms": round((parsed.us - wake_us) / 1000),
-            "asr_to_feedback_ms": round((feedback.us - parsed.us) / 1000),
+            "speech_ms": round((speech_end_us - wake_us) / 1000),
+            "asr_ms": round((parsed.us - speech_end_us) / 1000),
+            "action_ms": round((feedback.us - parsed.us) / 1000),
             "wake_to_feedback_ms": round((feedback.us - wake_us) / 1000),
             "result": "PASS",
         }
@@ -268,8 +306,9 @@ def run_voice_step(
         "transcript": "",
         "state": "",
         "confirmed": False,
-        "wake_to_asr_ms": None,
-        "asr_to_feedback_ms": None,
+        "speech_ms": None,
+        "asr_ms": None,
+        "action_ms": None,
         "wake_to_feedback_ms": None,
         "result": "FAIL",
     }
@@ -293,7 +332,11 @@ def run_button_step(
             print(f"  MISS (attempt {attempt}/{retries}): no {step.action} action.")
             continue
         feedback = wait_for(
-            journal, history, lambda msg: "device feedback sent" in msg, min(timeout, 8)
+            journal,
+            history,
+            lambda msg: "device feedback sent" in msg,
+            min(timeout, 8),
+            include_history=True,
         )
         if feedback is None:
             print("  FAIL: no feedback logged.")
@@ -309,8 +352,9 @@ def run_button_step(
             "transcript": "",
             "state": state or "",
             "confirmed": False,
-            "wake_to_asr_ms": None,
-            "asr_to_feedback_ms": round((feedback.us - action.us) / 1000),
+            "speech_ms": None,
+            "asr_ms": None,
+            "action_ms": round((feedback.us - action.us) / 1000),
             "wake_to_feedback_ms": None,
             "result": "PASS",
         }
@@ -320,8 +364,9 @@ def run_button_step(
         "transcript": "",
         "state": "",
         "confirmed": False,
-        "wake_to_asr_ms": None,
-        "asr_to_feedback_ms": None,
+        "speech_ms": None,
+        "asr_ms": None,
+        "action_ms": None,
         "wake_to_feedback_ms": None,
         "result": "FAIL",
     }
@@ -395,15 +440,15 @@ def render(results: list[dict], buttons: list[dict], network: str, reconnect: st
         "",
         "## Voice commands",
         "",
-        "| # | Check | Command | Transcript | Feedback | Wake→ASR | ASR→feedback | Wake→feedback | Result |",
-        "|---:|---|---|---|---|---:|---:|---:|---|",
+        "| # | Check | Command | Transcript | Feedback | Speech | ASR | Action | Total | Result |",
+        "|---:|---|---|---|---|---:|---:|---:|---:|---|",
     ]
     for index, row in enumerate(results, 1):
         transcript_text = row["transcript"].replace("|", "\\|")
         lines.append(
             f"| {index} | {row['label']} | {row['prompt']} | {transcript_text} | "
-            f"{row['state']} | {row['wake_to_asr_ms'] or '—'} ms | "
-            f"{row['asr_to_feedback_ms'] or '—'} ms | "
+            f"{row['state']} | {row['speech_ms'] or '—'} ms | "
+            f"{row['asr_ms'] or '—'} ms | {row['action_ms'] or '—'} ms | "
             f"{row['wake_to_feedback_ms'] or '—'} ms | {row['result']} |"
         )
     lines += ["", "## BOOT gestures", "", "| Check | Action | Feedback | Result |", "|---|---|---|---|"]
@@ -422,7 +467,7 @@ def render(results: list[dict], buttons: list[dict], network: str, reconnect: st
         f"- {reconnect}",
         "",
         "Notes:",
-        "- Latencies are from the daemon’s `utterance started` / `transcript parsed` / `device feedback sent` timestamps.",
+        "- Speech = wake detection to VAD end (the user speaking). ASR = VAD end to parsed transcript. Action = transcript to feedback. Total = wake detection to feedback.",
         "- A pass means the expected parsed command and a non-error feedback were observed; it does not prove the TV/audio was audible.",
         "- Confirmation-requested rows accepted the first final feedback after the user answered yes.",
         "",
@@ -445,6 +490,7 @@ def main() -> int:
     journal = Journal(args.unit)
     results: list[dict] = []
     buttons: list[dict] = []
+    backlog: list[Event] = []
     try:
         print("Phase 1 HIL checks")
         print("==================")
@@ -454,7 +500,7 @@ def main() -> int:
 
         for index, step in enumerate(VOICE_STEPS, 1):
             print(f"\n[{index}/{len(VOICE_STEPS)}] {step.label}")
-            results.append(run_voice_step(journal, step, args.timeout, args.retries))
+            results.append(run_voice_step(journal, step, args.timeout, args.retries, backlog))
 
         if not args.skip_buttons:
             for index, step in enumerate(BUTTON_STEPS, 1):
