@@ -46,6 +46,18 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   24 h soak is tracked separately. Report:
   [`soak-results-2026-11-30.md`](soak-results-2026-11-30.md).
 
+### Phase 3 board-only soak (2026-12-01)
+
+- **PASS: 24 h 13 m 42 s** uptime with the board powered and the host allowed to
+  go away. Boot count stayed **2** (unchanged since flash); no board reset.
+- Wi-Fi connects **2**; WebSocket authenticated connects **12** from deliberate
+  host/daemon restarts; minimum free heap **47,636 B**, flat after the early
+  connection/TLS drop.
+- Wake detections **9** over the run: 8 were known test/user commands and 1 was
+  a likely background-speech false accept. This is a useful sample, not a
+  controlled FAR measurement.
+- Report: [`board-soak-2026-12-01.md`](board-soak-2026-12-01.md).
+
 ---
 
 ## 1. Desktop environment

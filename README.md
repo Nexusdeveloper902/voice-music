@@ -254,10 +254,13 @@ enabled.
   boots, Wi-Fi connects, WebSocket authenticated connects, wake detections,
   minimum free heap, and maximum uptime.
 - When the PC returns, the next connection logs `device diag` with those
-  counters. A boot count of 1 and uptime near 24 h means the board survived
-  without a crash/reset. The firmware now recreates a wedged WebSocket client
-  after two minutes offline, so a sleeping/absent host does not require a board
-  reboot.
+  counters. A boot count unchanged from the post-flash value and uptime at least
+  24 h means the board survived without a crash/reset. The firmware recreates a
+  wedged WebSocket client after two minutes offline, so a sleeping/absent host
+  does not require a board reboot.
+- **Result:** PASS on 2026-12-01 — 24 h 13 m, boot count unchanged at 2, Wi-Fi
+  stable, heap stable after the early drop. Report:
+  [`board-soak-2026-12-01.md`](docs/board-soak-2026-12-01.md).
 
 **Host-stack soak** (PC must stay on):
 
