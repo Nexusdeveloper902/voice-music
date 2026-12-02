@@ -58,6 +58,16 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   controlled FAR measurement.
 - Report: [`board-soak-2026-12-01.md`](board-soak-2026-12-01.md).
 
+### Desktop media integration (2026-12-02)
+
+- The `voice-music-mpris` service exposes Soloist as
+  `org.mpris.MediaPlayer2.voicemusic`.
+- `playerctl -l` lists `voicemusic`; `playerctl status` reports `Playing`, and
+  `playerctl metadata` returns the title, artist, album, duration, and position.
+- Quickshell's MPRIS media widget and `qs -c ii ipc call mpris playPause` control
+  the same playback. `next` and `previous` were live-tested through MPRIS.
+- The Quickshell bar uses its existing MPRIS module; no shell patch is required.
+
 ---
 
 ## 1. Desktop environment

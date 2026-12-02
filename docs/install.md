@@ -7,7 +7,8 @@ This is the long-form setup guide. The scripts assume a Linux desktop and
 
 - Rust 1.85+ (edition 2024) and Cargo.
 - A C/C++ toolchain, `pkg-config`, `cmake`, `git`, `ffmpeg`, `openssl`.
-- Python 3.10+ for the Spotify and wake-word tools.
+- Python 3.10+ for the Spotify, wake-word, and MPRIS tools.
+- `python-dbus-fast` and `python-websockets` for the MPRIS bridge.
 - Optional but strongly recommended: an AMD GPU with ROCm/HIP for Whisper and
   Qwen TTS. The daemon itself is CPU-only.
 - ESP-IDF 5.5.x for the firmware.
@@ -18,7 +19,8 @@ This is the long-form setup guide. The scripts assume a Linux desktop and
 On Arch Linux the desktop-side packages are roughly:
 
 ```bash
-sudo pacman -S --needed base-devel cmake git ffmpeg openssl python
+sudo pacman -S --needed base-devel cmake git ffmpeg openssl python \
+  python-dbus-fast python-websockets
 ```
 
 ## 2. Clone and build the daemon
@@ -184,12 +186,17 @@ Example units are in [`deploy/systemd/`](../deploy/systemd/). Adjust paths, then
 mkdir -p ~/.config/systemd/user
 cp deploy/systemd/*.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now voice-music-asr voice-music-tts soloist voicemusicd
+systemctl --user enable --now voice-music-asr voice-music-tts soloist \
+  voice-music-mpris voicemusicd
 ```
 
 The TTS unit is intentionally started/stopped by the daemon when voice is
 toggled. Leave it enabled if you want it available at login; the persisted
 `tts_enabled` state overrides it at daemon startup.
+
+`voice-music-mpris` registers `org.mpris.MediaPlayer2.voicemusic` with the
+session bus. The bar's existing MPRIS media widget, `playerctl`, and media keys
+should list and control `voicemusic` after the service starts.
 
 ## 10. Build and flash the firmware
 

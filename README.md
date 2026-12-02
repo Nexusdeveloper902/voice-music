@@ -31,7 +31,11 @@ No cloud speech services. Audio stays on the LAN.
   long-press TTS toggle with rising/falling confirmation chimes.
 - **Authenticated device link** — preshared-key HMAC handshake, replay
   protection, session limits, and a single-device default.
-- **Systemd-friendly** — ASR, TTS, Soloist, and daemon run as user services.
+- **Desktop media controls** — a small MPRIS bridge exposes Soloist as
+  `voicemusic`, so Quickshell/waybar, `playerctl`, media keys, and other MPRIS
+  clients can display and control the same Spotify playback.
+- **Systemd-friendly** — ASR, TTS, Soloist, MPRIS bridge, and daemon run as user
+  services.
 
 ## Architecture
 
@@ -142,6 +146,7 @@ For repeatable startup, copy and adjust the units in
 | BOOT 2 taps | Next track |
 | BOOT 3 taps | Previous track |
 | Vol+ / Vol− | Volume up/down |
+| Desktop media widget / media keys | Play/pause, next, previous, seek, volume, shuffle, and repeat through MPRIS (`voicemusic`) |
 | Hold Vol+ ~1.8 s | Toggle voice; stops/starts the TTS service and unloads/reloads the model. Rising chime = on, falling = off. |
 | “Turn off your voice” / “Apaga tu voz” | Same as hold Vol+ |
 | “Turn your voice back on” / “Enciende tu voz” | Re-enable voice |

@@ -1,0 +1,15 @@
+[Unit]
+Description=Voice Music MPRIS bridge
+After=network-online.target soloist.service graphical-session.target
+Wants=soloist.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/voice-music
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 %h/voice-music/tools/mpris_bridge.py --soloist ws://127.0.0.1:9091
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
