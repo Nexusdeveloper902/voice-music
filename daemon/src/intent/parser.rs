@@ -604,8 +604,12 @@ fn spanish_to_english(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let exact = [
         ("pausa", "pause"),
+        ("pauso", "pause"),
+        ("paus", "pause"),
         ("pausar", "pause"),
         ("pausate", "pause"),
+        ("pauso la canción", "pause"),
+        ("pauso la cancion", "pause"),
         ("puedes pausar", "pause"),
         ("detener", "pause"),
         ("quita la música", "pause"),
@@ -622,9 +626,15 @@ fn spanish_to_english(text: &str) -> String {
         ("jugar", "resume"),
         ("juega", "resume"),
         ("reanuda", "resume"),
+        ("reanuda la canción", "resume"),
+        ("reanuda la cancion", "resume"),
         ("continúa", "resume"),
         ("continua", "resume"),
+        ("continúa la canción", "resume"),
+        ("continua la cancion", "resume"),
         ("sigue", "resume"),
+        ("sigue la canción", "resume"),
+        ("sigue la cancion", "resume"),
         ("dale", "resume"),
         ("siguiente", "next"),
         ("próxima", "next"),
@@ -655,6 +665,7 @@ fn spanish_to_english(text: &str) -> String {
         ("silenciar", "mute"),
         ("quita el sonido", "mute"),
         ("activa el sonido", "unmute"),
+        ("un mute", "unmute"),
         ("sube el volumen", "volume up"),
         ("sube la música", "volume up"),
         ("sube la musica", "volume up"),
@@ -684,6 +695,12 @@ fn spanish_to_english(text: &str) -> String {
         ("limpia la cola", "clear the queue"),
         ("vacía la cola", "clear the queue"),
         ("vacia la cola", "clear the queue"),
+        ("pásalo aquí", "move playback here"),
+        ("pasalo aqui", "move playback here"),
+        ("pásala aquí", "move playback here"),
+        ("pasala aqui", "move playback here"),
+        ("muévelo aquí", "move playback here"),
+        ("muevelo aqui", "move playback here"),
         ("apaga tu voz", "disable your voice"),
         ("desactiva tu voz", "disable your voice"),
         ("enciende tu voz", "enable your voice"),
@@ -695,6 +712,17 @@ fn spanish_to_english(text: &str) -> String {
         }
     }
     let prefixes = [
+        ("puedo jugar ", "play "),
+        ("puedo tocar ", "play "),
+        ("puedo poner ", "play "),
+        ("puedo reproducir ", "play "),
+        ("puedo escuchar ", "play "),
+        ("puedo oír ", "play "),
+        ("puedo oir ", "play "),
+        ("podrías poner ", "play "),
+        ("podrias poner ", "play "),
+        ("podrías tocar ", "play "),
+        ("podrias tocar ", "play "),
         ("puedes jugar ", "play "),
         ("quiero jugar ", "play "),
         ("jugar ", "play "),
@@ -845,7 +873,7 @@ impl Patterns {
                 r"^(?:(?:(?i:resume)|(?i:continue)|(?i:unpause))(?: (?:(?i:the) )?(?:(?i:song)|(?i:music)|(?i:playback)|(?i:track)|(?i:it)))?|(?i:play)|(?:(?i:start) (?:(?i:playing)|(?:(?i:the) )?(?i:music)))|(?:(?i:play) (?:(?i:it)|(?i:that)) (?i:again))|(?i:replay)|(?:(?i:keep) (?:(?i:playing)|(?i:music)))|(?:(?i:carry) (?i:on))|(?:(?i:go) (?i:on)))$",
             ),
             next: r(
-                r"^(?:(?:(?i:next)|(?i:skip))(?: (?:(?i:this|that)|(?:(?i:this|that) (?i:song))|(?:(?i:this|that) (?i:track))|(?:(?i:this|that) (?i:one))|(?:(?i:the) )?(?i:song)|(?:(?i:the) )?(?i:track)|(?i:one)|(?i:it)))?|(?:(?i:play) (?:(?i:another)|(?:(?i:the) )?(?i:next)) (?:(?i:song)|(?i:track)|(?i:one)))|(?:(?i:play) (?i:something) (?i:else))|(?:(?i:skip) (?i:ahead)))$",
+                r"^(?:(?:(?i:next)|(?i:skip))(?: (?:(?i:this|that)|(?:(?i:this|that) (?i:song))|(?:(?i:this|that) (?i:track))|(?:(?i:this|that) (?i:one))|(?:(?i:the) )?(?i:song)|(?:(?i:the) )?(?i:track)|(?i:one)|(?i:it)))?|(?:(?i:play) (?:(?i:another)|(?:(?i:the) )?(?i:next)) (?:(?i:song)|(?i:track)|(?i:one)))|(?:(?i:play) (?i:something) (?i:else))|(?:(?i:skip) (?i:ahead))|(?:(?i:i'?m|i am) (?i:going) (?i:to) (?:(?i:go) (?i:to) )?(?:(?i:the) )?(?i:next) (?i:one)))$",
             ),
             previous: r(
                 r"^(?:(?:(?i:previous)|(?i:last))(?: (?:(?i:song)|(?i:track)|(?i:one)))?|(?:(?i:go) (?i:back)(?: (?i:one))?)|(?:(?i:go) (?i:to) (?i:the) (?i:previous)(?: (?:(?i:song)|(?i:track)))?))$",
@@ -863,7 +891,7 @@ impl Patterns {
                 r"^(?:(?:(?i:go)|(?i:skip)) (?:(?i:forward)|(?i:ahead))|(?i:forward)|(?i:ahead)) (\d{1,3}) (?:(?i:seconds?)|(?i:secs?))$",
             ),
             volume_set: r(
-                r"^(?:(?:(?i:set)|(?i:turn)|(?i:change)) (?:(?i:the) )?(?i:volume) (?:(?:(?i:to)|(?i:at)) )?|(?i:volume) (?:(?:(?i:to)|(?i:at)) )?)(\d{1,3})(?: (?i:percent))?$",
+                r"^(?:(?:(?i:set)|(?i:turn)|(?i:change)) (?:(?i:the) )?(?:(?i:volume)|(?i:volumen)|(?i:vol)\.?) (?:(?:(?i:to)|(?i:at)) )?|(?:(?i:volume)|(?i:volumen)|(?i:vol)\.?) (?:(?:(?i:to)|(?i:at)) )?)(\d{1,3})(?: (?i:percent))?$",
             ),
             volume_adjust: r(
                 r"^(?:(?:turn (?:it|the volume|the sound) |volume |sound )(up|down)|(?:a (?:little|bit) )?(louder|quieter)|(?:increase|decrease) (?:the )?(?:volume|sound)|make it (?:louder|quieter))(?: a (?:little|bit))?$",
@@ -891,7 +919,7 @@ impl Patterns {
             ),
             clear_queue: r(r"^(?:(?i:clear)|(?i:empty)) (?:(?i:the) )?(?i:queue)$"),
             transfer: r(
-                r"^(?:(?:(?i:move)|(?i:bring)|(?i:transfer)) (?:(?:(?i:the) )?(?:(?i:playback)|(?i:play)|(?i:music)|(?i:sound)) )?(?:(?i:back) )?(?i:here)|(?:(?i:play) (?:(?:(?i:on) (?:(?i:the) )?(?i:pc))|(?i:here)|(?:(?i:on) (?i:this) (?:(?i:speaker)|(?i:device))))))$",
+                r"^(?:(?:(?i:move)|(?i:bring)|(?i:transfer)) (?:(?:(?i:the|my) )?(?:(?i:playback)|(?i:play)|(?i:music)|(?i:sound)) )?(?:(?i:back) )?(?i:here)|(?:(?i:play) (?:(?:(?i:on) (?:(?i:the) )?(?i:pc))|(?i:here)|(?:(?i:on) (?i:this) (?:(?i:speaker)|(?i:device))))))$",
             ),
             play_some: r(r"^(?i:play) (?:(?i:some) )?(?i:music)$|^(?i:play) (?i:something)$"),
             play_generic: r(r"^(?:(?i:play)|(?i:put on)) (.+)$"),
@@ -1626,6 +1654,32 @@ mod tests {
                 command(input),
                 Command::PlayArtist {
                     query: "Soda Stereo".to_owned()
+                },
+                "input: {input}"
+            );
+        }
+    }
+
+    #[test]
+    fn parses_usage_log_variants() {
+        assert_eq!(command("pauso"), Command::Pause);
+        assert_eq!(command("paus"), Command::Pause);
+        assert_eq!(command("reanuda la canción"), Command::Resume);
+        assert_eq!(command("un mute"), Command::Unmute);
+        assert_eq!(command("move my play back here"), Command::TransferHere);
+        assert_eq!(command("pásalo aquí"), Command::TransferHere);
+        assert_eq!(command("vol. 80"), Command::SetVolume { percent: 80 });
+        assert_eq!(command("volumen 80"), Command::SetVolume { percent: 80 });
+        assert_eq!(command("I'm going to go to the next one"), Command::Next);
+        for input in ["puedo tocar fantasma", "puedo jugar fantasma"] {
+            assert_eq!(
+                command(input),
+                Command::PlayTrack {
+                    query: TrackQuery {
+                        title: "fantasma".to_owned(),
+                        artist: None,
+                        album: None,
+                    }
                 },
                 "input: {input}"
             );
