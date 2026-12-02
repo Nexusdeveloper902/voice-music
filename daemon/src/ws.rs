@@ -1,8 +1,9 @@
 use std::{
     env,
-    fs::File,
+    fs::{self, File},
     io::Write,
     net::SocketAddr,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -1415,6 +1416,18 @@ fn controller_feedback(error: &ControllerError) -> Feedback {
     }
 }
 
+fn utterance_dump_dir() -> PathBuf {
+    if let Some(dir) = env::var_os("VOICEMUSIC_DUMP_DIR") {
+        return PathBuf::from(dir);
+    }
+    let state_home = env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state")
+        });
+    state_home.join("voice-music").join("utterances")
+}
+
 fn dump_utterance(pcm: &[i16], id: &str) {
     if env::var_os("VOICEMUSIC_DUMP_AUDIO").is_none() {
         return;
@@ -1423,9 +1436,14 @@ fn dump_utterance(pcm: &[i16], id: &str) {
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
-    let path = format!("/tmp/opencode/utterance-{safe}-{}.wav", now_unix());
+    let dir = utterance_dump_dir();
+    if let Err(err) = fs::create_dir_all(&dir) {
+        warn!(dir = %dir.display(), error = %err, "failed to create audio dump directory");
+        return;
+    }
+    let path = dir.join(format!("utterance-{safe}-{}.wav", now_unix()));
     let Ok(mut file) = File::create(&path) else {
-        warn!(path, "failed to create audio debug dump");
+        warn!(path = %path.display(), "failed to create audio debug dump");
         return;
     };
     let data_len = (pcm.len() * 2) as u32;
@@ -1449,7 +1467,7 @@ fn dump_utterance(pcm: &[i16], id: &str) {
     if file.write_all(&bytes).is_err() {
         return;
     }
-    info!(path, samples = pcm.len(), "wrote audio debug dump");
+    info!(path = %path.display(), samples = pcm.len(), "wrote audio debug dump");
 }
 
 fn handle_audio(data: &[u8], tracker: &mut AudioTracker) -> Result<()> {

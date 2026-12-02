@@ -68,6 +68,16 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   the same playback. `next` and `previous` were live-tested through MPRIS.
 - The Quickshell bar uses its existing MPRIS module; no shell patch is required.
 
+### Automated fault injection (2026-12-02)
+
+- Restarted ASR, MPRIS bridge, and daemon; all recovered. ASR answered HTTP 200
+  after 453 ms. The MPRIS player was visible and still `Playing` after its
+  restart. The daemon was listening and the board authenticated 2.2 s after its
+  restart.
+- Soloist was deliberately not restarted (it would stop music); it stayed active
+  with its WebSocket open. TTS stayed disabled.
+- Report: [`fault-injection-2026-12-02.md`](fault-injection-2026-12-02.md).
+
 ---
 
 ## 1. Desktop environment

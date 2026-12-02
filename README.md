@@ -279,6 +279,15 @@ periodic ASR and TTS health, board ping, and daemon journal events. Add
 `--faults` to restart a service every four hours. A full-stack 24 h result still
 requires leaving the PC on for 24 h.
 
+Automated fault injection (no speaking required):
+
+```bash
+python3 tools/fault_check.py
+```
+
+It restarts ASR, the MPRIS bridge, and the daemon, verifies health and board
+reconnect, and leaves Soloist and TTS alone so playback is not interrupted.
+
 GitHub Actions runs the daemon library tests and formatting check on pushes and
 pull requests.
 
