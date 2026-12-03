@@ -296,10 +296,10 @@ static void draw_buddy_eye(int cx, int cy, bool blink) {
 
 static void draw_dots(uint32_t tick_ms) {
     const int active = (int)((tick_ms / 260) % 3);
+    static const int centers[3] = {54, 64, 74};
     for (int i = 0; i < 3; i++) {
         const int size = i == active ? 8 : 5;
-        const int x = 52 + i * 14 + (8 - size) / 2;
-        fill_rect(x, 24 + (8 - size) / 2, size, size, true);
+        fill_rect(centers[i] - size / 2, 28 - size / 2, size, size, true);
     }
 }
 
@@ -309,7 +309,8 @@ static void draw_waveform(uint32_t tick_ms) {
     };
     for (int i = 0; i < 16; i++) {
         const int h = levels[(i + tick_ms / 90) % 16];
-        fill_rect(i * 8, 30 - h, 6, h, true);
+        // 16 bars × 8 px = 1 px left/right margin around a 128 px screen.
+        fill_rect(1 + i * 8, 30 - h, 6, h, true);
     }
 }
 
@@ -321,16 +322,16 @@ static void draw_offline_icon(void) {
 }
 
 static void draw_voice_icon(bool enabled) {
-    fill_rect(50, 17, 8, 12, true);
-    draw_line(58, 23, 68, 14, true);
-    draw_line(68, 14, 68, 32, true);
-    draw_line(68, 32, 58, 23, true);
+    fill_rect(49, 17, 8, 12, true);
+    draw_line(57, 23, 67, 14, true);
+    draw_line(67, 14, 67, 32, true);
+    draw_line(67, 32, 57, 23, true);
     if (enabled) {
-        draw_line(73, 18, 78, 23, true);
-        draw_line(78, 23, 73, 28, true);
+        draw_line(72, 18, 77, 23, true);
+        draw_line(77, 23, 72, 28, true);
     } else {
-        draw_line(73, 17, 80, 30, true);
-        draw_line(80, 17, 73, 30, true);
+        draw_line(72, 17, 79, 30, true);
+        draw_line(79, 17, 72, 30, true);
     }
 }
 
