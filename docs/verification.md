@@ -95,9 +95,10 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   - connecting/offline/error: dedicated animated-dots, broken-link, and
     exclamation screens with wrapped messages
   - boot: square eyes plus `VOICE MUSIC`
-- Voice on/off screens auto-return after 2.5 s, and short informational
-  acknowledgements after 1.5 s, so a missing follow-up message cannot strand the
-  display.
+- Voice on/off screens auto-return after 2.5 s, short informational
+  acknowledgements after 1.5 s, and errors after 4 s, so a missing follow-up
+  message cannot strand the display. A confirmed play command keeps its text
+  screen until the media snapshot arrives instead of flashing the idle face.
 - The daemon sends an initial `media_state` immediately after authentication so
   the standby clock is populated before the first two-second poll, then sends
   snapshots after playback feedback and every two seconds. The device

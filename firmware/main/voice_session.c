@@ -83,6 +83,7 @@ static int64_t s_ui_clear_us;
 static char s_ui_text[128];
 static oled_notice_t s_ui_notice_kind = OLED_NOTICE_INFO;
 static bool s_ui_voice_enabled;
+static bool s_media_pending;
 static bool s_media_valid;
 static ws_media_state_t s_media;
 static int64_t s_media_rx_us;
@@ -265,6 +266,11 @@ static void ui_render_default(void) {
     s_ui_clear_us = 0;
     if (s_media_valid && s_media.has_track) {
         ui_draw_media(now);
+    } else if (s_media_pending) {
+        // A play command is confirmed but its media snapshot has not arrived
+        // yet. Show the compact text instead of flashing the idle face.
+        s_ui_notice_kind = OLED_NOTICE_INFO;
+        ui_draw_notice(now);
     } else {
         ui_draw_idle(now);
     }
@@ -281,6 +287,7 @@ static void media_state_cb(const ws_media_state_t *state) {
     }
     s_media = media;
     s_media_valid = state->has_track;
+    s_media_pending = false;
     s_media_rx_us = esp_timer_get_time();
     if (!s_ui_transient) {
         ui_render_default();
@@ -301,6 +308,7 @@ static void ui_set(const char *state, const char *body) {
 
     if (state != NULL && strcmp(state, "stopped") == 0) {
         s_media_valid = false;
+        s_media_pending = false;
         ui_render_default();
         return;
     }
@@ -313,6 +321,7 @@ static void ui_set(const char *state, const char *body) {
         (strcmp(state, "playing") == 0 || strcmp(state, "paused") == 0 ||
          strcmp(state, "now_playing") == 0 || strcmp(state, "sent") == 0 ||
          strcmp(state, "volume") == 0)) {
+        s_media_pending = false;
         ui_render_default();
         return;
     }
@@ -335,15 +344,19 @@ static void ui_set(const char *state, const char *body) {
         ui_draw_voice();
     } else if (state != NULL && strcmp(state, "connecting") == 0) {
         s_ui_transient = true;
+        s_media_pending = false;
         ui_draw_connecting(now);
     } else if (state != NULL && strcmp(state, "offline") == 0) {
         s_ui_transient = true;
+        s_media_pending = false;
         s_ui_notice_kind = OLED_NOTICE_OFFLINE;
         snprintf(s_ui_text, sizeof(s_ui_text), "%s",
                  body_ascii[0] != '\0' ? body_ascii : "Reconnecting");
         ui_draw_notice(now);
     } else if (state != NULL && strcmp(state, "error") == 0) {
         s_ui_transient = true;
+        s_media_pending = false;
+        s_ui_clear_us = now + 4000000;
         s_ui_notice_kind = OLED_NOTICE_ERROR;
         snprintf(s_ui_text, sizeof(s_ui_text), "%s",
                  body_ascii[0] != '\0' ? body_ascii : "Something went wrong");
@@ -352,10 +365,15 @@ static void ui_set(const char *state, const char *body) {
         // Playing/sent/volume normally switch to the media screen as soon as
         // the next media_state arrives. Until then, keep it short and clean.
         s_ui_transient = false;
+        s_media_pending = state != NULL &&
+                          (strcmp(state, "playing") == 0 ||
+                           strcmp(state, "paused") == 0 ||
+                           strcmp(state, "now_playing") == 0 ||
+                           strcmp(state, "sent") == 0);
         s_ui_notice_kind = OLED_NOTICE_INFO;
         snprintf(s_ui_text, sizeof(s_ui_text), "%s",
                  body_ascii[0] != '\0' ? body_ascii : "Ready");
-        s_ui_clear_us = now + 1500000;
+        s_ui_clear_us = s_media_pending ? 0 : now + 1500000;
         ui_draw_notice(now);
     }
 }
