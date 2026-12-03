@@ -121,8 +121,21 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 - The daemon pauses Spotify and sets a standby flag; periodic `media_state`
   snapshots become `idle` with no track, so the OLED returns to its eyes/clock.
   Starting playback again clears the flag.
-- Parser tests pass (105 library tests); daemon and firmware build. Live voice
+- Parser tests pass (106 library tests); daemon and firmware build. Live voice
   confirmation is left to the user.
+
+### Sleep and wake display commands (2026-12-03)
+
+- `Sleep` variants include `go to sleep`, `sleep`, `good night`, `screen off`,
+  `display off`, `duerme`, `a dormir`, `buenas noches`, and
+  `apaga la pantalla`.
+- `Wake` variants include `wake up`, `good morning`, `screen on`, `display on`,
+  `despierta`, `despiértate`, `buenos días`, and `enciende la pantalla`.
+- Sleep closes the eyes with floating `z`s for 1.5 s, then sends the SSD1306
+  display-off command. Wake sends display-on first, opens the eyes over 1.2 s,
+  then returns to the media or clock screen.
+- While the display is asleep, media/status updates are stored but not drawn;
+  the wake command is handled before that gate.
 
 ---
 

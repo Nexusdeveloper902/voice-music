@@ -74,6 +74,9 @@ typedef enum {
     UI_MODE_VOICE,
     UI_MODE_NOTICE,
     UI_MODE_CONNECTING,
+    UI_MODE_SLEEP,
+    UI_MODE_WAKE,
+    UI_MODE_OFF,
 } ui_mode_t;
 
 static ui_mode_t s_ui_mode = UI_MODE_NOTICE;
@@ -84,6 +87,9 @@ static char s_ui_text[128];
 static oled_notice_t s_ui_notice_kind = OLED_NOTICE_INFO;
 static bool s_ui_voice_enabled;
 static bool s_media_pending;
+static bool s_display_asleep;
+static int64_t s_sleep_until_us;
+static int64_t s_wake_until_us;
 static bool s_media_valid;
 static ws_media_state_t s_media;
 static int64_t s_media_rx_us;
@@ -260,7 +266,22 @@ static void ui_draw_connecting(int64_t now) {
                      (uint32_t)(now / 1000));
 }
 
+static void ui_draw_sleep(int64_t now) {
+    s_ui_mode = UI_MODE_SLEEP;
+    s_ui_last_draw_us = now;
+    oled_show_sleep((uint32_t)(now / 1000));
+}
+
+static void ui_draw_wake(int64_t now) {
+    s_ui_mode = UI_MODE_WAKE;
+    s_ui_last_draw_us = now;
+    oled_show_wake((uint32_t)(now / 1000));
+}
+
 static void ui_render_default(void) {
+    if (s_display_asleep) {
+        return;
+    }
     const int64_t now = esp_timer_get_time();
     s_ui_transient = false;
     s_ui_clear_us = 0;
@@ -289,7 +310,7 @@ static void media_state_cb(const ws_media_state_t *state) {
     s_media_valid = state->has_track;
     s_media_pending = false;
     s_media_rx_us = esp_timer_get_time();
-    if (!s_ui_transient) {
+    if (!s_ui_transient && !s_display_asleep) {
         ui_render_default();
     }
 }
@@ -305,6 +326,26 @@ static void ui_set(const char *state, const char *body) {
     ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
     const int64_t now = esp_timer_get_time();
     s_ui_clear_us = 0;
+
+    if (state != NULL && strcmp(state, "sleep") == 0) {
+        s_ui_transient = true;
+        s_sleep_until_us = now + 1500000;
+        s_ui_last_draw_us = now;
+        ui_draw_sleep(now);
+        return;
+    }
+    if (state != NULL && strcmp(state, "wake") == 0) {
+        oled_display_on();
+        s_display_asleep = false;
+        s_ui_transient = true;
+        s_wake_until_us = now + 1200000;
+        s_ui_last_draw_us = now;
+        ui_draw_wake(now);
+        return;
+    }
+    if (s_display_asleep || s_ui_mode == UI_MODE_OFF) {
+        return;
+    }
 
     if (state != NULL && strcmp(state, "stopped") == 0) {
         s_media_valid = false;
@@ -671,7 +712,21 @@ static void voice_task(void *arg) {
             ui_render_default();
         }
 
-        if (s_ui_mode == UI_MODE_LISTENING &&
+        if (s_ui_mode == UI_MODE_SLEEP) {
+            if (now >= s_sleep_until_us) {
+                oled_display_off();
+                s_display_asleep = true;
+                s_ui_mode = UI_MODE_OFF;
+            } else if (now - s_ui_last_draw_us >= 100000) {
+                ui_draw_sleep(now);
+            }
+        } else if (s_ui_mode == UI_MODE_WAKE) {
+            if (now >= s_wake_until_us) {
+                ui_render_default();
+            } else if (now - s_ui_last_draw_us >= 100000) {
+                ui_draw_wake(now);
+            }
+        } else if (s_ui_mode == UI_MODE_LISTENING &&
             now - s_ui_last_draw_us >= 100000) {
             ui_draw_listening(now);
         } else if (s_ui_mode == UI_MODE_THINKING &&

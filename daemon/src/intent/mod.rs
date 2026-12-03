@@ -41,6 +41,8 @@ pub enum Command {
     },
     Pause,
     Stop,
+    Sleep,
+    Wake,
     Resume,
     Next,
     Previous,

@@ -205,6 +205,12 @@ impl Parser {
             );
         }
 
+        if p.sleep.is_match(text) {
+            return result(Command::Sleep, 0.99);
+        }
+        if p.wake.is_match(text) {
+            return result(Command::Wake, 0.99);
+        }
         if p.stop.is_match(text) {
             return result(Command::Stop, 0.99);
         }
@@ -840,6 +846,8 @@ struct Patterns {
     queue_next: Regex,
     pause: Regex,
     stop: Regex,
+    sleep: Regex,
+    wake: Regex,
     resume: Regex,
     next: Regex,
     previous: Regex,
@@ -922,6 +930,12 @@ impl Patterns {
             ),
             stop: r(
                 r"^(?:(?i:stop)(?: (?:(?:(?i:the|this|that)) )?(?:(?i:music)|(?i:playback)|(?i:song)|(?i:track)|(?i:audio)|(?i:one)|(?i:it)|(?i:playing)))?|(?:(?i:turn) (?:(?i:the) )?(?i:music) (?i:off))|(?:(?i:turn) (?:(?i:off) )?(?i:the) (?i:music))|(?:(?i:cut|kill|end) (?:(?i:the) )?(?i:music))|(?:(?i:shut) (?:(?i:the) )?(?i:music) (?i:off)))$",
+            ),
+            sleep: r(
+                r"^(?:(?i:go) (?i:to) (?i:sleep)|(?i:sleep)|(?i:sleep mode)|(?i:good ?night)|(?i:goodnight)|(?i:night)|(?:(?i:turn) (?i:off) (?:(?i:the) )?(?:(?i:screen|display)))|(?:(?i:screen|display) (?i:off))|(?i:duerme)|(?i:a dormir)|(?i:buenas noches)|(?:(?i:apaga) (?:(?i:la) )?(?i:pantalla)))$",
+            ),
+            wake: r(
+                r"^(?:(?i:wake)(?: (?i:up))?|(?i:good ?morning)|(?i:morning)|(?:(?i:turn) (?i:on) (?:(?i:the) )?(?:(?i:screen|display)))|(?:(?i:screen|display) (?i:on))|(?i:despierta)|(?i:despiértate)|(?i:buenos dias)|(?i:buenos días)|(?:(?i:enciende) (?:(?i:la) )?(?i:pantalla)))$",
             ),
             resume: r(
                 r"^(?:(?:(?i:resume)|(?i:continue)|(?i:unpause))(?: (?:(?i:the) )?(?:(?i:song)|(?i:music)|(?i:playback)|(?i:track)|(?i:it)))?|(?i:play)|(?:(?i:start) (?:(?i:playing)|(?:(?i:the) )?(?i:music)))|(?:(?i:play) (?:(?i:it)|(?i:that)) (?i:again))|(?i:replay)|(?:(?i:keep) (?:(?i:playing)|(?i:music)))|(?:(?i:carry) (?i:on))|(?:(?i:go) (?i:on)))$",
@@ -1302,6 +1316,40 @@ mod tests {
             "go back one",
         ] {
             assert_eq!(command(input), Command::Previous, "input: {input}");
+        }
+    }
+
+    #[test]
+    fn parses_sleep_and_wake() {
+        for input in [
+            "go to sleep",
+            "sleep",
+            "sleep mode",
+            "good night",
+            "goodnight",
+            "turn off the screen",
+            "screen off",
+            "display off",
+            "duerme",
+            "a dormir",
+            "buenas noches",
+            "apaga la pantalla",
+        ] {
+            assert_eq!(command(input), Command::Sleep, "input: {input}");
+        }
+        for input in [
+            "wake",
+            "wake up",
+            "good morning",
+            "turn on the screen",
+            "screen on",
+            "display on",
+            "despierta",
+            "despiértate",
+            "buenos días",
+            "enciende la pantalla",
+        ] {
+            assert_eq!(command(input), Command::Wake, "input: {input}");
         }
     }
 

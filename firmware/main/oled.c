@@ -131,6 +131,22 @@ void oled_flush(void) {
     xSemaphoreGive(s_lock);
 }
 
+void oled_display_off(void) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    write_cmd(0xAE);
+    xSemaphoreGive(s_lock);
+}
+
+void oled_display_on(void) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    write_cmd(0xAF);
+    xSemaphoreGive(s_lock);
+}
+
 static void draw_char(int x, int y, unsigned char c) {
     if (c < 0x20 || c > 0x7e) {
         c = '?';
@@ -291,21 +307,26 @@ static void draw_play_pause_icon(int x, int y, bool playing) {
     }
 }
 
-static void draw_buddy_eye(int cx, int cy, bool blink) {
-    if (blink) {
-        fill_rect(cx - 14, cy - 2, 28, 4, true);
+static void draw_eye_height(int cx, int cy, int half_h) {
+    if (half_h <= 1) {
+        fill_rect(cx - 14, cy - 1, 28, 3, true);
         return;
     }
-    // A soft-cornered square LED eye. No sclera, pupil, brow, or mouth.
-    fill_rect(cx - 14, cy - 11, 28, 22, true);
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < 2; j++) {
-            set_pixel(cx - 14 + i, cy - 11 + j, false);
-            set_pixel(cx + 13 - i, cy - 11 + j, false);
-            set_pixel(cx - 14 + i, cy + 10 - j, false);
-            set_pixel(cx + 13 - i, cy + 10 - j, false);
+    fill_rect(cx - 14, cy - half_h, 28, half_h * 2, true);
+    if (half_h >= 4) {
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                set_pixel(cx - 14 + i, cy - half_h + j, false);
+                set_pixel(cx + 13 - i, cy - half_h + j, false);
+                set_pixel(cx - 14 + i, cy + half_h - 1 - j, false);
+                set_pixel(cx + 13 - i, cy + half_h - 1 - j, false);
+            }
         }
     }
+}
+
+static void draw_buddy_eye(int cx, int cy, bool blink) {
+    draw_eye_height(cx, cy, blink ? 1 : 11);
 }
 
 static void draw_dots(uint32_t tick_ms) {
@@ -416,6 +437,43 @@ void oled_show_voice(bool enabled) {
     clear_unlocked();
     draw_voice_icon(enabled);
     draw_text_centered(enabled ? "Voice on" : "Voice off", 43);
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_sleep(uint32_t tick_ms) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    const uint32_t phase = tick_ms % 1400;
+    int half_h = 11 - (int)(phase * 10 / 1200);
+    if (half_h < 1) {
+        half_h = 1;
+    }
+    draw_eye_height(43, 36, half_h);
+    draw_eye_height(85, 36, half_h);
+    if (phase > 250) {
+        const int lift = (int)((phase / 250) % 4) * 3;
+        draw_char_scaled(96, 10 - lift, 'z', 2);
+        draw_char_scaled(105, 18 - lift / 2, 'z', 1);
+    }
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_wake(uint32_t tick_ms) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    const uint32_t phase = tick_ms % 1000;
+    int half_h = 1 + (int)(phase * 10 / 900);
+    if (half_h > 11) {
+        half_h = 11;
+    }
+    draw_eye_height(43, 36, half_h);
+    draw_eye_height(85, 36, half_h);
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }

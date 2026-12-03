@@ -439,6 +439,8 @@ fn is_followup_control(command: &Command) -> bool {
         command,
         Command::Pause
             | Command::Stop
+            | Command::Sleep
+            | Command::Wake
             | Command::Resume
             | Command::Next
             | Command::Previous
@@ -1112,6 +1114,18 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             }
             Err(err) => Ok(controller_feedback(&err)),
         },
+        Command::Sleep => Ok(Feedback {
+            state: "sleep".to_owned(),
+            text: Some("Sleeping".to_owned()),
+            code: None,
+            retryable: None,
+        }),
+        Command::Wake => Ok(Feedback {
+            state: "wake".to_owned(),
+            text: Some("Awake".to_owned()),
+            code: None,
+            retryable: None,
+        }),
         Command::Resume => Ok(finish_controller(state.player.resume().await, state).await),
         Command::Next => match state.player.next().await {
             Ok(()) => Ok(Feedback {
@@ -1773,7 +1787,7 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
     if matches!(
         feedback.state.as_str(),
-        "playing" | "paused" | "now_playing" | "stopped" | "volume"
+        "playing" | "paused" | "now_playing" | "stopped" | "wake" | "volume"
     ) {
         send_media_state(ws, state).await?;
     }
