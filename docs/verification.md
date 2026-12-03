@@ -84,7 +84,8 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   stable. All old title/body debug screens are gone:
   - idle: soft-cornered square eyes that look around and blink, with a tiny
     12-hour local clock at the top
-  - playback: title, artist, and progress; long titles scroll and loop
+  - playback: title, artist, and progress; long titles scroll continuously
+    with a short fixed gap, then loop seamlessly
   - listening: animated waveform with a single `Listening` label
   - thinking: animated dots with a single `Thinking` label
   - confirm/clarify: question mark plus wrapped prompt; no status header

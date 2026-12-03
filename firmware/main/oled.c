@@ -267,19 +267,14 @@ static void draw_scrolling_text(const char *text, int y, uint32_t tick_ms) {
         return;
     }
 
-    // Hold the beginning, scroll left until the end has been visible, then
-    // leave a small gap before looping.
-    const uint32_t hold_ms = 1200;
+    // Scroll one copy off-screen while the next copy slides in behind a short
+    // fixed gap. Wrapping at exactly width + gap makes the reset invisible.
+    const int gap_px = 18;
     const uint32_t speed_ms_per_px = 40;
-    const uint32_t gap_ms = 800;
-    const uint32_t scroll_ms = (uint32_t)width * speed_ms_per_px;
-    const uint32_t cycle_ms = hold_ms + scroll_ms + gap_ms;
-    const uint32_t phase = tick_ms % cycle_ms;
-    int x = 0;
-    if (phase >= hold_ms) {
-        x = -(int)((phase - hold_ms) / speed_ms_per_px);
-    }
-    draw_text_n(x, y, text, len);
+    const int period = width + gap_px;
+    const int offset = (int)((tick_ms / speed_ms_per_px) % (uint32_t)period);
+    draw_text_n(-offset, y, text, len);
+    draw_text_n(period - offset, y, text, len);
 }
 
 static void draw_buddy_eye(int cx, int cy, bool blink) {
