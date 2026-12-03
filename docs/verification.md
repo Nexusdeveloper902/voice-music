@@ -134,8 +134,12 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 - Sleep closes the eyes with floating `z`s for 1.5 s, then sends the SSD1306
   display-off command. Wake sends display-on first, opens the eyes over 1.2 s,
   then returns to the media or clock screen.
+- The asleep flag is persisted in NVS (`voice`/`asleep`). It survives daemon
+  outages and board reboots; app startup reads it before drawing the boot
+  screen and leaves the panel off.
 - While the display is asleep, media/status updates are stored but not drawn;
-  the wake command is handled before that gate.
+  the wake command is handled before that gate. Wake requires the daemon to be
+  reachable because the command arrives through the voice pipeline.
 
 ---
 

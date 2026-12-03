@@ -60,7 +60,7 @@ void app_main(void) {
     err = oled_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OLED init failed: %s", esp_err_to_name(err));
-    } else {
+    } else if (!voice_session_restore_sleep_state()) {
         oled_boot_screen();
     }
 

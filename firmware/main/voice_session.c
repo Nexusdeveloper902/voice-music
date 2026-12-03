@@ -7,6 +7,7 @@
 #include "buttons.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "oled.h"
@@ -266,6 +267,31 @@ static void ui_draw_connecting(int64_t now) {
                      (uint32_t)(now / 1000));
 }
 
+static void persist_display_asleep(bool asleep) {
+    nvs_handle_t handle;
+    if (nvs_open("voice", NVS_READWRITE, &handle) == ESP_OK) {
+        nvs_set_u8(handle, "asleep", asleep ? 1 : 0);
+        nvs_commit(handle);
+        nvs_close(handle);
+    }
+}
+
+bool voice_session_restore_sleep_state(void) {
+    nvs_handle_t handle;
+    uint8_t asleep = 0;
+    if (nvs_open("voice", NVS_READONLY, &handle) == ESP_OK) {
+        nvs_get_u8(handle, "asleep", &asleep);
+        nvs_close(handle);
+    }
+    s_display_asleep = asleep != 0;
+    if (s_display_asleep) {
+        s_ui_mode = UI_MODE_OFF;
+        s_ui_transient = true;
+        oled_display_off();
+    }
+    return s_display_asleep;
+}
+
 static void ui_draw_sleep(int64_t now) {
     s_ui_mode = UI_MODE_SLEEP;
     s_ui_last_draw_us = now;
@@ -337,6 +363,7 @@ static void ui_set(const char *state, const char *body) {
     if (state != NULL && strcmp(state, "wake") == 0) {
         oled_display_on();
         s_display_asleep = false;
+        persist_display_asleep(false);
         s_ui_transient = true;
         s_wake_until_us = now + 1200000;
         s_ui_last_draw_us = now;
@@ -716,6 +743,7 @@ static void voice_task(void *arg) {
             if (now >= s_sleep_until_us) {
                 oled_display_off();
                 s_display_asleep = true;
+                persist_display_asleep(true);
                 s_ui_mode = UI_MODE_OFF;
             } else if (now - s_ui_last_draw_us >= 100000) {
                 ui_draw_sleep(now);
