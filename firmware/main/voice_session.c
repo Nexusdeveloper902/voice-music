@@ -370,7 +370,10 @@ static void ui_set(const char *state, const char *body) {
         ui_draw_wake(now);
         return;
     }
-    if (s_display_asleep || s_ui_mode == UI_MODE_OFF) {
+    if (s_display_asleep || s_ui_mode == UI_MODE_OFF ||
+        s_ui_mode == UI_MODE_SLEEP || s_ui_mode == UI_MODE_WAKE) {
+        // A ready/media/status message must not cut the sleep or wake
+        // transition short; only a new sleep/wake command may interrupt it.
         return;
     }
 
