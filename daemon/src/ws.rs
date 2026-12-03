@@ -1119,7 +1119,14 @@ async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -
             Ok(finish_controller(state.player.seek(target).await, state).await)
         }
         Command::NowPlaying => match state.player.state().await {
-            Ok(playback) => Ok(playback_feedback(&playback)),
+            Ok(playback) => {
+                let mut feedback = playback_feedback(&playback);
+                feedback.state = "now_playing".to_owned();
+                if feedback.text.is_none() {
+                    feedback.text = Some("Nothing is playing".to_owned());
+                }
+                Ok(feedback)
+            }
             Err(err) => Ok(controller_feedback(&err)),
         },
         Command::TransferHere => Ok(finish_controller(state.player.activate().await, state).await),
@@ -1734,7 +1741,7 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
     if matches!(
         feedback.state.as_str(),
-        "playing" | "paused" | "stopped" | "volume"
+        "playing" | "paused" | "now_playing" | "stopped" | "volume"
     ) {
         send_media_state(ws, state).await?;
     }
@@ -1747,7 +1754,14 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
     }
     let spoken = matches!(
         feedback.state.as_str(),
-        "playing" | "confirm" | "uncertain" | "not_found" | "clarify" | "liked" | "unliked"
+        "playing"
+            | "now_playing"
+            | "confirm"
+            | "uncertain"
+            | "not_found"
+            | "clarify"
+            | "liked"
+            | "unliked"
     ) || matches!(
         feedback.code.as_deref(),
         Some("not_found") | Some("uncertain")

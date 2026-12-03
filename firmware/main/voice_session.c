@@ -311,7 +311,8 @@ static void ui_set(const char *state, const char *body) {
     }
     if (state != NULL && s_media_valid &&
         (strcmp(state, "playing") == 0 || strcmp(state, "paused") == 0 ||
-         strcmp(state, "sent") == 0 || strcmp(state, "volume") == 0)) {
+         strcmp(state, "now_playing") == 0 || strcmp(state, "sent") == 0 ||
+         strcmp(state, "volume") == 0)) {
         ui_render_default();
         return;
     }
