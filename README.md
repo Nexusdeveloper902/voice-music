@@ -27,12 +27,12 @@ No cloud speech services. Audio stays on the LAN.
   headless Soloist client, plus the Spotify Web API for catalog/search/library.
 - **Likes and Liked Songs** — like the current track, remove it from Liked Songs,
   and start the Liked Songs context by voice.
-- **OLED + physical controls** — square animated standby eyes with a centered
-  12-hour clock, a minimal now-playing screen with title/artist/progress, a
-  listening waveform, thinking dots, and dedicated prompt, voice, offline, and
-  error screens. Long titles scroll through their full text. Push-to-talk, media
-  taps, volume buttons, and a long-press TTS toggle with rising/falling
-  confirmation chimes.
+- **OLED + physical controls** — square standby eyes that look around and blink,
+  a tiny 12-hour clock at the top, a minimal now-playing screen with
+  title/artist/progress, a listening waveform, thinking dots, WiFi connecting
+  animation, and dedicated prompt, voice, offline, and error screens. Long
+  titles scroll through their full text. Push-to-talk, media taps, volume
+  buttons, and a long-press TTS toggle with rising/falling confirmation chimes.
 - **Authenticated device link** — preshared-key HMAC handshake, replay
   protection, session limits, and a single-device default.
 - **Desktop media controls** — a small MPRIS bridge exposes Soloist as

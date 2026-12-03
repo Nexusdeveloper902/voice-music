@@ -82,7 +82,8 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 
 - Firmware builds and flashes; the board reconnects after the reset and remains
   stable. All old title/body debug screens are gone:
-  - idle: soft-cornered square eyes and a smaller centered 12-hour local clock
+  - idle: soft-cornered square eyes that look around and blink, with a tiny
+    12-hour local clock at the top
   - playback: title, artist, and progress; long titles scroll and loop
   - listening: animated waveform with a single `Listening` label
   - thinking: animated dots with a single `Thinking` label
@@ -91,10 +92,11 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   - connecting/offline/error: dedicated animated-dots, broken-link, and
     exclamation screens with wrapped messages
   - boot: square eyes plus `VOICE MUSIC`
-- The daemon sends a `media_state` snapshot after playback feedback and every two
-  seconds while a session is open; the device interpolates progress locally. The
-  snapshot includes the daemon's local 12-hour clock so the board does not need a
-  timezone database.
+- The daemon sends an initial `media_state` immediately after authentication so
+  the standby clock is populated before the first two-second poll, then sends
+  snapshots after playback feedback and every two seconds. The device
+  interpolates progress locally. The snapshot includes the daemon's local
+  12-hour clock so the board does not need a timezone database.
 - Verified at the firmware-build level and by a clean flash/reconnect. Physical
   visual confirmation is left to the user; no voice test was required.
 

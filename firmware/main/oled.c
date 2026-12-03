@@ -439,11 +439,18 @@ void oled_show_idle(const char *clock, uint32_t tick_ms) {
         return;
     }
     clear_unlocked();
-    const bool blink = (tick_ms % 5200) < 160;
-    draw_buddy_eye(43, 17, blink);
-    draw_buddy_eye(85, 17, blink);
+
+    // Tiny clock on top, eyes below.
     draw_text_scaled_centered(
-        clock != NULL && clock[0] != '\0' ? clock : "--:--", 40, 2);
+        clock != NULL && clock[0] != '\0' ? clock : "--:--", 0, 1);
+
+    static const int8_t look_x[6] = {0, -3, -3, 0, 3, 3};
+    static const int8_t look_y[6] = {0, 0, -2, 0, 0, 2};
+    const int step = (int)((tick_ms / 1100) % 6);
+    const bool blink = (tick_ms % 5200) < 160;
+    draw_buddy_eye(43 + look_x[step], 36 + look_y[step], blink);
+    draw_buddy_eye(85 + look_x[step], 36 + look_y[step], blink);
+
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }

@@ -107,6 +107,10 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
     )
     .await?;
 
+    // Give the device a valid clock immediately, before the first two-second
+    // media poll. The poll supplies real metadata if anything is playing.
+    send_json(ws, "media_state", standby_media_state_json()).await?;
+
     let mut tracker = AudioTracker::default();
     let mut pending: Option<TrackCandidate> = None;
     let mut heartbeat = interval_at(

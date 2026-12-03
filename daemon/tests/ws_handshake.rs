@@ -97,6 +97,11 @@ async fn handshake_and_control_flow() {
     assert_eq!(initial_config["type"], "config.set");
     assert!(initial_config["tts_enabled"].is_boolean());
 
+    // Immediate clock/media snapshot, then the first command.
+    let initial_media = recv_json(&mut ws).await;
+    assert_eq!(initial_media["type"], "media_state");
+    assert!(initial_media["clock"].as_str().is_some());
+
     send_json(
         &mut ws,
         json!({"v": 1, "type": "config.set", "tts_enabled": false}),

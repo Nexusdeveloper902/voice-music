@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -18,6 +19,17 @@
 #include "ws_client.h"
 
 static const char *TAG = "app";
+static volatile bool s_wifi_animation_done = true;
+
+static void wifi_connecting_task(void *arg) {
+    (void)arg;
+    while (!s_wifi_animation_done) {
+        oled_show_notice(OLED_NOTICE_CONNECTING, "Wi-Fi",
+                         (uint32_t)(esp_timer_get_time() / 1000));
+        vTaskDelay(pdMS_TO_TICKS(150));
+    }
+    vTaskDelete(NULL);
+}
 
 void app_main(void) {
     esp_log_level_set("*", ESP_LOG_INFO);
@@ -68,8 +80,16 @@ void app_main(void) {
         }
     }
 
-    oled_show_notice(OLED_NOTICE_CONNECTING, "Connecting to Wi-Fi", 0);
+    s_wifi_animation_done = false;
+    if (xTaskCreate(wifi_connecting_task, "wifi_anim", 2048, NULL, 3, NULL) == pdPASS) {
+        // The connecting animation runs while wifi_connect() blocks.
+    } else {
+        s_wifi_animation_done = true;
+        oled_show_notice(OLED_NOTICE_CONNECTING, "Wi-Fi", 0);
+    }
     err = wifi_connect();
+    s_wifi_animation_done = true;
+    vTaskDelay(pdMS_TO_TICKS(200));
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "wifi connect failed: %s", esp_err_to_name(err));
         oled_show_notice(OLED_NOTICE_OFFLINE, "Wi-Fi connection failed", 0);

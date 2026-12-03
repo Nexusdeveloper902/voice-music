@@ -80,6 +80,11 @@ async fn handshake(ws: &mut Client) {
     // authentication.
     let config = recv_json(ws).await;
     assert_eq!(config["type"], "config.set");
+    // The initial media_state carries the daemon-local clock before the first
+    // two-second poll.
+    let media = recv_json(ws).await;
+    assert_eq!(media["type"], "media_state");
+    assert!(media["clock"].as_str().is_some());
 }
 
 #[tokio::test]
