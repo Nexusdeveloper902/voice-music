@@ -853,10 +853,10 @@ impl Patterns {
         };
         Self {
             tts_off: r(
-                r"^(?:disable|turn off|mute|silence|stop) (?:your |the )?(?:voice|tts|speaking|talking)$|^(?:mute yourself|be quiet|don'?t (?:talk|speak)|stop talking|shut up|voice off)$",
+                r"^(?:(?:(?i:disable|turn off|mute|silence|stop) (?:(?i:your|the) )?(?:(?i:voice|tts|speaking|talking)))|(?:(?i:turn|switch) (?:(?i:your|the) )?(?:(?i:voice|tts)) (?i:off))|(?i:mute yourself)|(?i:be quiet)|(?i:don'?t (?:talk|speak))|(?i:stop talking)|(?i:shut up)|(?i:voice off))$",
             ),
             tts_on: r(
-                r"^(?:enable|re-?enable|turn on|unmute|restore) (?:your |the )?(?:voice|tts|speaking|talking)$|^(?:turn (?:your |the )?(?:voice|tts) back on|unmute yourself|you can talk again|start talking|speak again|voice on)$",
+                r"^(?:(?:(?i:enable|re-?enable|turn on|unmute|restore) (?:(?i:your|the) )?(?:(?i:voice|tts|speaking|talking)))|(?:(?i:turn|switch) (?:(?i:your|the) )?(?:(?i:voice|tts)) (?i:on))|(?:(?i:turn) (?:(?i:your|the) )?(?:(?i:voice|tts)) (?i:back) (?i:on))|(?i:unmute yourself)|(?i:you can talk again)|(?i:start talking)|(?i:speak again)|(?i:voice on))$",
             ),
             play_album_by: r(
                 r"^(?i:play )?(?:(?i:the|el) )?(?:(?i:album)|(?i:álbum)) (.+?) (?:(?i:by)|(?i:from)) (.+)$",
@@ -1936,6 +1936,30 @@ mod tests {
             command("Turn your voice back on"),
             Command::SetTts { enabled: true }
         );
+        for input in [
+            "Turn your voice on",
+            "turn the voice on",
+            "switch your voice on",
+            "turn your tts on",
+        ] {
+            assert_eq!(
+                command(input),
+                Command::SetTts { enabled: true },
+                "input: {input}"
+            );
+        }
+        for input in [
+            "Turn your voice off",
+            "turn the voice off",
+            "switch your voice off",
+            "turn your tts off",
+        ] {
+            assert_eq!(
+                command(input),
+                Command::SetTts { enabled: false },
+                "input: {input}"
+            );
+        }
         assert_eq!(command("stop talking"), Command::SetTts { enabled: false });
         assert_eq!(command("stop"), Command::Stop);
         assert_eq!(command("mute yourself"), Command::SetTts { enabled: false });
