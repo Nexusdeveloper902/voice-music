@@ -390,6 +390,11 @@ fn clean(input: &str) -> String {
         .trim_end_matches(['.', '!', '?', ';'])
         .trim()
         .to_owned();
+    // Whisper sometimes wraps an otherwise valid command in quotes.
+    text = text
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`'))
+        .trim()
+        .to_owned();
 
     // Whisper can emit a false start before the command ("Play... Play some
     // Cerati"). Flatten ellipses and collapse repeated leading "play" tokens.
@@ -627,6 +632,22 @@ fn spanish_to_english(text: &str) -> String {
         ("puedes parar la cancion", "stop"),
         ("puedes detener la canción", "stop"),
         ("puedes detener la cancion", "stop"),
+        ("puedes despegar la música", "stop"),
+        ("puedes despegar la musica", "stop"),
+        ("puedes cerrar la música", "stop"),
+        ("puedes cerrar la musica", "stop"),
+        ("puedes apagar la música", "stop"),
+        ("puedes apagar la musica", "stop"),
+        ("puedes cortar la música", "stop"),
+        ("puedes cortar la musica", "stop"),
+        ("puedes terminar la música", "stop"),
+        ("puedes terminar la musica", "stop"),
+        ("despegar la música", "stop"),
+        ("despegar la musica", "stop"),
+        ("cerrar la música", "stop"),
+        ("cerrar la musica", "stop"),
+        ("cierra la música", "stop"),
+        ("cierra la musica", "stop"),
         ("parar la música", "stop"),
         ("parar la musica", "stop"),
         ("parar la canción", "stop"),
@@ -1233,8 +1254,13 @@ mod tests {
             "¿Puedes parar la música por favor?",
             "puedes detener la música",
             "puedes parar la canción",
+            "puedes despegar la música",
+            "puedes cerrar la música",
+            "cierra la música",
             "parar la música",
             "detener",
+            "\"Turn off the music\"",
+            "'stop'",
         ] {
             assert_eq!(command(input), Command::Stop, "input: {input}");
         }

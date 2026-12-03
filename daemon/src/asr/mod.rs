@@ -33,6 +33,17 @@ pub enum AsrError {
 #[async_trait]
 pub trait AsrEngine: Send + Sync {
     async fn transcribe(&self, pcm: &[i16], sample_rate: u32) -> Result<Transcript, AsrError>;
+
+    /// Optional language override used when the automatic language choice
+    /// produces a transcript the intent parser cannot understand.
+    async fn transcribe_language(
+        &self,
+        pcm: &[i16],
+        sample_rate: u32,
+        _language: &str,
+    ) -> Result<Transcript, AsrError> {
+        self.transcribe(pcm, sample_rate).await
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -272,6 +283,26 @@ impl WhisperServerAsr {
 #[async_trait]
 impl AsrEngine for WhisperServerAsr {
     async fn transcribe(&self, pcm: &[i16], sample_rate: u32) -> Result<Transcript, AsrError> {
+        self.transcribe_with(pcm, sample_rate, &self.language).await
+    }
+
+    async fn transcribe_language(
+        &self,
+        pcm: &[i16],
+        sample_rate: u32,
+        language: &str,
+    ) -> Result<Transcript, AsrError> {
+        self.transcribe_with(pcm, sample_rate, language).await
+    }
+}
+
+impl WhisperServerAsr {
+    async fn transcribe_with(
+        &self,
+        pcm: &[i16],
+        sample_rate: u32,
+        language: &str,
+    ) -> Result<Transcript, AsrError> {
         if pcm.is_empty() {
             return Err(AsrError::Empty);
         }
@@ -290,7 +321,7 @@ impl AsrEngine for WhisperServerAsr {
             .part("file", part)
             .text("response_format", "json")
             .text("temperature", "0.0")
-            .text("language", self.language.clone());
+            .text("language", language.to_owned());
         if !self.prompt.is_empty() {
             form = form.text("prompt", self.prompt.clone());
         }
@@ -327,7 +358,7 @@ impl AsrEngine for WhisperServerAsr {
         debug!(chars = text.len(), "warm ASR transcript ready");
         Ok(Transcript {
             text: text.to_owned(),
-            language: self.language.clone(),
+            language: language.to_owned(),
         })
     }
 }

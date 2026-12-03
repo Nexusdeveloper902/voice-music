@@ -113,7 +113,11 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   `stop playing`, `stop that song`, `stop it`, `turn off the music`,
   `turn the music off`, `cut/kill/end the music`, `shut the music off`, and
   Spanish variants such as `para la música`, `apaga la música`,
-  `detén la música`, and `termina la música`.
+  `detén la música`, and `termina la música`. Surrounding quote marks are
+  stripped first, so ASR output such as `"Turn off the music"` parses.
+- If Whisper `auto` returns a short transcript the parser cannot understand,
+  the daemon retries the same audio with `en` and `es` and accepts a retry only
+  if it parses to a real command.
 - The daemon pauses Spotify and sets a standby flag; periodic `media_state`
   snapshots become `idle` with no track, so the OLED returns to its eyes/clock.
   Starting playback again clears the flag.

@@ -23,7 +23,7 @@ use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 use tracing::{debug, info, warn};
 
 use crate::{
-    asr::AsrError,
+    asr::{AsrError, Transcript},
     auth::{generate_nonce, now_unix, timestamp_fresh, verify_hmac},
     catalog::{CatalogError, TrackCandidate},
     error::ProtocolError,
@@ -601,6 +601,42 @@ fn correction_text(text: &str) -> String {
     String::new()
 }
 
+async fn transcribe_with_fallback(
+    state: &Arc<AppState>,
+    pcm: &[i16],
+    sample_rate: u32,
+) -> Result<Transcript, AsrError> {
+    let first = state.asr.transcribe(pcm, sample_rate).await?;
+    if first.language != "auto"
+        || !matches!(Parser::parse(&first.text).command, Command::Unknown { .. })
+        || first.text.split_whitespace().count() > 10
+    {
+        return Ok(first);
+    }
+
+    // Short commands are easy for Whisper's language detection to mislabel
+    // (e.g. English "turn off the music" as Russian or Spanish). Retry the
+    // same audio with the two languages this household actually uses, and
+    // only accept a retry that the parser can execute.
+    for language in ["en", "es"] {
+        if let Ok(alt) = state
+            .asr
+            .transcribe_language(pcm, sample_rate, language)
+            .await
+        {
+            if !matches!(Parser::parse(&alt.text).command, Command::Unknown { .. }) {
+                debug!(
+                    language = language,
+                    transcript = %alt.text,
+                    "ASR language fallback resolved an unknown transcript"
+                );
+                return Ok(alt);
+            }
+        }
+    }
+    Ok(first)
+}
+
 async fn handle_text(
     ws: &mut Ws,
     state: &Arc<AppState>,
@@ -714,11 +750,7 @@ async fn handle_text(
                 return Ok(Dispatch::Continue);
             }
 
-            match state
-                .asr
-                .transcribe(&pcm, state.config.audio.sample_rate)
-                .await
-            {
+            match transcribe_with_fallback(state, &pcm, state.config.audio.sample_rate).await {
                 Ok(transcript) => {
                     // A pending yes/no answer for the last spoken question.
                     let mut parse_text = transcript.text.clone();
