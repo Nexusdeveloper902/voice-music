@@ -25,7 +25,7 @@ static const char *TAG = "wakeword";
 
 // Values come from the wake model manifest. They must be updated together with
 // firmware/main/models/wake_model.tflite.
-static constexpr uint8_t kProbabilityCutoff = 245; // 0.96 * 255; VoxCPM/Piper/device model
+static constexpr uint8_t kProbabilityCutoff = 235; // 0.92 * 255; VoxCPM/Piper/device model
 static constexpr size_t kSlidingWindow = 5;
 static constexpr size_t kTensorArenaSize = 32768;
 static constexpr size_t kVariableArenaSize = 1024;

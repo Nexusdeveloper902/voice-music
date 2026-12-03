@@ -124,6 +124,16 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 - Parser tests pass (106 library tests); daemon and firmware build. Live voice
   confirmation is left to the user.
 
+### Wake-word recall tuning (2026-12-03)
+
+- The user reported missed wakes with no case and no music playing. The
+  probability cutoff was lowered from 245/255 (0.96) to 235/255 (0.92) as a
+  recall-first step. The 300 ms pre-roll speech gate and five-frame window are
+  unchanged.
+- This is a deliberate trade: expect more potential false accepts. If false
+  wakes become the dominant problem, raise the cutoff again or retrain with the
+  saved real pre-rolls.
+
 ### Sleep and wake display commands (2026-12-03)
 
 - `Sleep` variants include `go to sleep`, `sleep`, `good night`, `screen off`,
