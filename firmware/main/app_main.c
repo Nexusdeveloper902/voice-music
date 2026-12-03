@@ -68,17 +68,17 @@ void app_main(void) {
         }
     }
 
-    oled_show_status("WIFI", "Connecting");
+    oled_show_notice(OLED_NOTICE_CONNECTING, "Connecting to Wi-Fi", 0);
     err = wifi_connect();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "wifi connect failed: %s", esp_err_to_name(err));
-        oled_show_status("OFFLINE", "Wi-Fi connection failed");
+        oled_show_notice(OLED_NOTICE_OFFLINE, "Wi-Fi connection failed", 0);
     } else {
-        oled_show_status("CONNECT", "Daemon");
+        oled_show_notice(OLED_NOTICE_CONNECTING, "Connecting to daemon", 0);
         err = ws_client_start();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "websocket start failed: %s", esp_err_to_name(err));
-            oled_show_status("ERROR", "WebSocket start failed");
+            oled_show_notice(OLED_NOTICE_ERROR, "WebSocket start failed", 0);
         } else {
             ESP_ERROR_CHECK(voice_session_start());
         }

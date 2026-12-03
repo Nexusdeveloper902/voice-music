@@ -66,14 +66,22 @@ static int64_t s_tap_deadline;
 static int64_t s_error_clear_us;
 
 typedef enum {
-    UI_MODE_STATUS,
     UI_MODE_IDLE,
     UI_MODE_MEDIA,
+    UI_MODE_LISTENING,
+    UI_MODE_THINKING,
+    UI_MODE_PROMPT,
+    UI_MODE_VOICE,
+    UI_MODE_NOTICE,
+    UI_MODE_CONNECTING,
 } ui_mode_t;
 
-static ui_mode_t s_ui_mode = UI_MODE_STATUS;
+static ui_mode_t s_ui_mode = UI_MODE_NOTICE;
 static bool s_ui_transient = true;
 static int64_t s_ui_last_draw_us;
+static char s_ui_text[128];
+static oled_notice_t s_ui_notice_kind = OLED_NOTICE_INFO;
+static bool s_ui_voice_enabled;
 static bool s_media_valid;
 static ws_media_state_t s_media;
 static int64_t s_media_rx_us;
@@ -213,6 +221,43 @@ static void ui_draw_idle(int64_t now) {
     oled_show_idle(s_clock, (uint32_t)(now / 1000));
 }
 
+static void ui_draw_listening(int64_t now) {
+    s_ui_mode = UI_MODE_LISTENING;
+    s_ui_last_draw_us = now;
+    oled_show_listening((uint32_t)(now / 1000));
+}
+
+static void ui_draw_thinking(int64_t now) {
+    s_ui_mode = UI_MODE_THINKING;
+    s_ui_last_draw_us = now;
+    oled_show_thinking((uint32_t)(now / 1000));
+}
+
+static void ui_draw_prompt(void) {
+    s_ui_mode = UI_MODE_PROMPT;
+    s_ui_last_draw_us = esp_timer_get_time();
+    oled_show_prompt(s_ui_text);
+}
+
+static void ui_draw_voice(void) {
+    s_ui_mode = UI_MODE_VOICE;
+    s_ui_last_draw_us = esp_timer_get_time();
+    oled_show_voice(s_ui_voice_enabled);
+}
+
+static void ui_draw_notice(int64_t now) {
+    s_ui_mode = UI_MODE_NOTICE;
+    s_ui_last_draw_us = now;
+    oled_show_notice(s_ui_notice_kind, s_ui_text, (uint32_t)(now / 1000));
+}
+
+static void ui_draw_connecting(int64_t now) {
+    s_ui_mode = UI_MODE_CONNECTING;
+    s_ui_last_draw_us = now;
+    oled_show_notice(OLED_NOTICE_CONNECTING, "Connecting",
+                     (uint32_t)(now / 1000));
+}
+
 static void ui_render_default(void) {
     const int64_t now = esp_timer_get_time();
     s_ui_transient = false;
@@ -241,26 +286,15 @@ static void media_state_cb(const ws_media_state_t *state) {
 }
 
 static void ui_set(const char *state, const char *body) {
-    char title[24];
-    size_t n = 0;
-    if (state != NULL) {
-        for (; state[n] != '\0' && n + 1 < sizeof(title); n++) {
-            char c = state[n];
-            if (c >= 'a' && c <= 'z') {
-                c = (char)(c - 'a' + 'A');
-            }
-            title[n] = c;
-        }
-    }
-    title[n] = '\0';
-    // Don't leave a transient error on the OLED forever.
     if (state != NULL && strcmp(state, "error") == 0) {
         s_error_clear_us = esp_timer_get_time() + 8000000;
     } else {
         s_error_clear_us = 0;
     }
+
     char body_ascii[128];
     ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
+    const int64_t now = esp_timer_get_time();
 
     if (state != NULL && strcmp(state, "stopped") == 0) {
         s_media_valid = false;
@@ -279,10 +313,45 @@ static void ui_set(const char *state, const char *body) {
         return;
     }
 
-    s_ui_transient = true;
-    s_ui_mode = UI_MODE_STATUS;
-    s_ui_last_draw_us = esp_timer_get_time();
-    oled_show_status(title, body_ascii);
+    if (state != NULL && strcmp(state, "listening") == 0) {
+        s_ui_transient = true;
+        ui_draw_listening(now);
+    } else if (state != NULL && strcmp(state, "thinking") == 0) {
+        s_ui_transient = true;
+        ui_draw_thinking(now);
+    } else if (state != NULL &&
+               (strcmp(state, "confirm") == 0 || strcmp(state, "clarify") == 0)) {
+        s_ui_transient = true;
+        snprintf(s_ui_text, sizeof(s_ui_text), "%s", body_ascii);
+        ui_draw_prompt();
+    } else if (state != NULL && strcmp(state, "voice") == 0) {
+        s_ui_transient = true;
+        s_ui_voice_enabled = strstr(body_ascii, "off") == NULL;
+        ui_draw_voice();
+    } else if (state != NULL && strcmp(state, "connecting") == 0) {
+        s_ui_transient = true;
+        ui_draw_connecting(now);
+    } else if (state != NULL && strcmp(state, "offline") == 0) {
+        s_ui_transient = true;
+        s_ui_notice_kind = OLED_NOTICE_OFFLINE;
+        snprintf(s_ui_text, sizeof(s_ui_text), "%s",
+                 body_ascii[0] != '\0' ? body_ascii : "Reconnecting");
+        ui_draw_notice(now);
+    } else if (state != NULL && strcmp(state, "error") == 0) {
+        s_ui_transient = true;
+        s_ui_notice_kind = OLED_NOTICE_ERROR;
+        snprintf(s_ui_text, sizeof(s_ui_text), "%s",
+                 body_ascii[0] != '\0' ? body_ascii : "Something went wrong");
+        ui_draw_notice(now);
+    } else {
+        // Playing/sent/volume normally switch to the media screen as soon as
+        // the next media_state arrives. Until then, keep it short and clean.
+        s_ui_transient = false;
+        s_ui_notice_kind = OLED_NOTICE_INFO;
+        snprintf(s_ui_text, sizeof(s_ui_text), "%s",
+                 body_ascii[0] != '\0' ? body_ascii : "Ready");
+        ui_draw_notice(now);
+    }
 }
 
 static void play_voice_chime(bool engaged) {
@@ -573,7 +642,16 @@ static void voice_task(void *arg) {
         const int64_t now = esp_timer_get_time();
         ws_client_supervise();
 
-        if (!s_ui_transient) {
+        if (s_ui_mode == UI_MODE_LISTENING &&
+            now - s_ui_last_draw_us >= 100000) {
+            ui_draw_listening(now);
+        } else if (s_ui_mode == UI_MODE_THINKING &&
+                   now - s_ui_last_draw_us >= 150000) {
+            ui_draw_thinking(now);
+        } else if (s_ui_mode == UI_MODE_CONNECTING &&
+                   now - s_ui_last_draw_us >= 300000) {
+            ui_draw_connecting(now);
+        } else if (!s_ui_transient) {
             if (s_ui_mode == UI_MODE_MEDIA &&
                 now - s_ui_last_draw_us >= 100000) {
                 ui_draw_media(now);

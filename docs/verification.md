@@ -81,16 +81,22 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 ### OLED personality and media UI (2026-12-03)
 
 - Firmware builds and flashes; the board reconnects after the reset and remains
-  stable. The idle screen uses two soft-cornered square eyes and a centered
-  12-hour local clock with AM/PM. The playback screen is intentionally minimal:
-  title, artist, and progress. Titles longer than the 21-character window scroll
-  left through the full text with a short hold and gap before looping.
+  stable. All old title/body debug screens are gone:
+  - idle: soft-cornered square eyes and a smaller centered 12-hour local clock
+  - playback: title, artist, and progress; long titles scroll and loop
+  - listening: animated waveform with a single `Listening` label
+  - thinking: animated dots with a single `Thinking` label
+  - confirm/clarify: question mark plus wrapped prompt; no status header
+  - voice: speaker icon plus `Voice on/off`
+  - connecting/offline/error: dedicated animated-dots, broken-link, and
+    exclamation screens with wrapped messages
+  - boot: square eyes plus `VOICE MUSIC`
 - The daemon sends a `media_state` snapshot after playback feedback and every two
   seconds while a session is open; the device interpolates progress locally. The
   snapshot includes the daemon's local 12-hour clock so the board does not need a
   timezone database.
-- Verified at the protocol/firmware-build level and by a clean flash/reconnect.
-  Physical visual confirmation is left to the user; no voice test was required.
+- Verified at the firmware-build level and by a clean flash/reconnect. Physical
+  visual confirmation is left to the user; no voice test was required.
 
 ### Stop-to-standby command (2026-12-03)
 

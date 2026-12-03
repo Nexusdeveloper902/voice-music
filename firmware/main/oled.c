@@ -18,6 +18,8 @@ static uint8_t s_fb[128 * 64 / 8];
 static SemaphoreHandle_t s_lock;
 
 static void flush_unlocked(void);
+static void fill_rect(int x, int y, int w, int h, bool on);
+static void draw_text_centered(const char *text, int y);
 
 static esp_err_t write_cmd(uint8_t cmd) {
     i2c_cmd_handle_t link = i2c_cmd_link_create();
@@ -96,36 +98,14 @@ static void set_pixel(int x, int y, bool on) {
     }
 }
 
-static void draw_glyph(int x, int y, const uint8_t glyph[8]) {
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            if (glyph[row] & (0x80u >> col)) {
-                set_pixel(x + col, y + row, true);
-            }
-        }
-    }
-}
-
 void oled_boot_screen(void) {
     if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
         return;
     }
     clear_unlocked();
-    for (int x = 0; x < 128; x++) {
-        set_pixel(x, 0, true);
-        set_pixel(x, 63, true);
-    }
-    for (int y = 0; y < 64; y++) {
-        set_pixel(0, y, true);
-        set_pixel(127, y, true);
-    }
-
-    static const uint8_t glyph_v[8] = {0x81, 0x81, 0x42, 0x42,
-                                       0x24, 0x24, 0x18, 0x18};
-    static const uint8_t glyph_m[8] = {0x81, 0xC3, 0xA5, 0x99,
-                                       0x81, 0x81, 0x81, 0x81};
-    draw_glyph(52, 28, glyph_v);
-    draw_glyph(68, 28, glyph_m);
+    fill_rect(39, 10, 18, 24, true);
+    fill_rect(71, 10, 18, 24, true);
+    draw_text_centered("VOICE MUSIC", 46);
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }
@@ -168,6 +148,50 @@ static void draw_char(int x, int y, unsigned char c) {
 static void draw_text_n(int x, int y, const char *text, int count) {
     for (int i = 0; i < count && text[i] != '\0'; i++) {
         draw_char(x + i * 6, y, (unsigned char)text[i]);
+    }
+}
+
+static void draw_text_centered(const char *text, int y) {
+    const int len = (int)strlen(text);
+    draw_text_n((128 - len * 6) / 2, y, text, len);
+}
+
+static void draw_text_wrapped_centered(const char *text, int y, int max_lines) {
+    char line[22];
+    const char *p = text;
+    for (int line_no = 0; line_no < max_lines && *p != '\0'; line_no++) {
+        while (*p == ' ' || *p == '\n') {
+            p++;
+        }
+        if (*p == '\0') {
+            break;
+        }
+        int used = 0;
+        while (*p != '\0' && *p != '\n') {
+            while (*p == ' ') {
+                p++;
+            }
+            if (*p == '\0' || *p == '\n') {
+                break;
+            }
+            const char *word = p;
+            while (*p != '\0' && *p != ' ' && *p != '\n') {
+                p++;
+            }
+            const int word_len = (int)(p - word);
+            const int extra = used == 0 ? 0 : 1;
+            if (used + extra + word_len > 21) {
+                break;
+            }
+            if (extra) {
+                line[used++] = ' ';
+            }
+            memcpy(line + used, word, (size_t)word_len);
+            used += word_len;
+        }
+        line[used] = '\0';
+        draw_text_centered(line, y);
+        y += 10;
     }
 }
 
@@ -275,6 +299,117 @@ static void draw_buddy_eye(int cx, int cy, bool blink) {
     }
 }
 
+static void draw_dots(uint32_t tick_ms) {
+    const int active = (int)((tick_ms / 260) % 3);
+    for (int i = 0; i < 3; i++) {
+        const int size = i == active ? 8 : 5;
+        const int x = 52 + i * 14 + (8 - size) / 2;
+        fill_rect(x, 24 + (8 - size) / 2, size, size, true);
+    }
+}
+
+static void draw_waveform(uint32_t tick_ms) {
+    static const uint8_t levels[16] = {
+        4, 9, 14, 7, 17, 11, 5, 13, 8, 18, 10, 6, 15, 9, 12, 7,
+    };
+    for (int i = 0; i < 16; i++) {
+        const int h = levels[(i + tick_ms / 90) % 16];
+        fill_rect(i * 8, 30 - h, 6, h, true);
+    }
+}
+
+static void draw_offline_icon(void) {
+    // Broken-link glyph: two pads and a slash.
+    fill_rect(42, 20, 16, 5, true);
+    fill_rect(70, 20, 16, 5, true);
+    draw_line(50, 10, 78, 34, true);
+}
+
+static void draw_voice_icon(bool enabled) {
+    fill_rect(50, 17, 8, 12, true);
+    draw_line(58, 23, 68, 14, true);
+    draw_line(68, 14, 68, 32, true);
+    draw_line(68, 32, 58, 23, true);
+    if (enabled) {
+        draw_line(73, 18, 78, 23, true);
+        draw_line(78, 23, 73, 28, true);
+    } else {
+        draw_line(73, 17, 80, 30, true);
+        draw_line(80, 17, 73, 30, true);
+    }
+}
+
+void oled_show_notice(oled_notice_t kind, const char *text, uint32_t tick_ms) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    const char *message = text != NULL && text[0] != '\0' ? text : " ";
+    switch (kind) {
+    case OLED_NOTICE_INFO:
+        draw_text_wrapped_centered(message, 22, 3);
+        break;
+    case OLED_NOTICE_CONNECTING:
+        draw_dots(tick_ms);
+        draw_text_centered(message, 42);
+        break;
+    case OLED_NOTICE_OFFLINE:
+        draw_offline_icon();
+        draw_text_wrapped_centered(message, 40, 2);
+        break;
+    case OLED_NOTICE_ERROR:
+        draw_text_scaled_centered("!", 5, 3);
+        draw_text_wrapped_centered(message, 30, 3);
+        break;
+    }
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_prompt(const char *text) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    draw_text_scaled_centered("?", 3, 2);
+    draw_text_wrapped_centered(text != NULL ? text : "", 28, 3);
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_listening(uint32_t tick_ms) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    draw_waveform(tick_ms);
+    draw_text_centered("Listening", 43);
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_thinking(uint32_t tick_ms) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    draw_dots(tick_ms);
+    draw_text_centered("Thinking", 43);
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
+void oled_show_voice(bool enabled) {
+    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return;
+    }
+    clear_unlocked();
+    draw_voice_icon(enabled);
+    draw_text_centered(enabled ? "Voice on" : "Voice off", 43);
+    flush_unlocked();
+    xSemaphoreGive(s_lock);
+}
+
 void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
     if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
         return;
@@ -304,59 +439,11 @@ void oled_show_idle(const char *clock, uint32_t tick_ms) {
         return;
     }
     clear_unlocked();
-
-    char time_part[9] = "--:--";
-    char suffix[4] = "";
-    if (clock != NULL && clock[0] != '\0') {
-        const char *space = strchr(clock, ' ');
-        const size_t time_len =
-            space != NULL ? (size_t)(space - clock) : strlen(clock);
-        if (time_len > 0 && time_len < sizeof(time_part)) {
-            memcpy(time_part, clock, time_len);
-            time_part[time_len] = '\0';
-        }
-        if (space != NULL && space[1] != '\0') {
-            snprintf(suffix, sizeof(suffix), "%s", space + 1);
-        }
-    }
-
     const bool blink = (tick_ms % 5200) < 160;
-    draw_buddy_eye(43, 15, blink);
-    draw_buddy_eye(85, 15, blink);
-    draw_text_scaled_centered(time_part, 31, 3);
-    if (suffix[0] != '\0') {
-        draw_text_scaled_centered(suffix, 55, 1);
-    }
-    flush_unlocked();
-    xSemaphoreGive(s_lock);
-}
-
-void oled_show_status(const char *title, const char *body) {
-    if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
-        return;
-    }
-    clear_unlocked();
-    if (title != NULL) {
-        draw_text_n(0, 0, title, 21);
-        for (int x = 0; x < 128; x++) {
-            set_pixel(x, 9, true);
-        }
-    }
-    int y = 14;
-    const char *p = body != NULL ? body : "";
-    for (int line = 0; line < 4 && *p != '\0'; line++) {
-        while (*p == ' ' || *p == '\n') {
-            p++;
-        }
-        const char *start = p;
-        int n = 0;
-        while (*p != '\0' && *p != '\n' && n < 20) {
-            p++;
-            n++;
-        }
-        draw_text_n(0, y, start, n);
-        y += 10;
-    }
+    draw_buddy_eye(43, 17, blink);
+    draw_buddy_eye(85, 17, blink);
+    draw_text_scaled_centered(
+        clock != NULL && clock[0] != '\0' ? clock : "--:--", 40, 2);
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }
