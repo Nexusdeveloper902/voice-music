@@ -92,6 +92,19 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 - Verified at the protocol/firmware-build level and by a clean flash/reconnect.
   Physical visual confirmation is left to the user; no voice test was required.
 
+### Stop-to-standby command (2026-12-03)
+
+- Parser recognizes `stop`, `stop the music`, `stop music`, `stop playback`,
+  `stop playing`, `stop that song`, `stop it`, `turn off the music`,
+  `turn the music off`, `cut/kill/end the music`, `shut the music off`, and
+  Spanish variants such as `para la música`, `apaga la música`,
+  `detén la música`, and `termina la música`.
+- The daemon pauses Spotify and sets a standby flag; periodic `media_state`
+  snapshots become `idle` with no track, so the OLED returns to its eyes/clock.
+  Starting playback again clears the flag.
+- Parser tests pass (105 library tests); daemon and firmware build. Live voice
+  confirmation is left to the user.
+
 ---
 
 ## 1. Desktop environment

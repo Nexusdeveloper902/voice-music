@@ -129,9 +129,7 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
                 // Do not block the audio reader with a player query while the
                 // board is streaming an utterance.
                 if tracker.utterance_id.is_none() {
-                    if let Ok(playback) = state.player.state().await {
-                        send_json(ws, "media_state", media_state_json(&playback)).await?;
-                    }
+                    send_media_state(ws, state).await?;
                 }
             }
             incoming = ws.next() => {
@@ -436,6 +434,7 @@ fn is_followup_control(command: &Command) -> bool {
     matches!(
         command,
         Command::Pause
+            | Command::Stop
             | Command::Resume
             | Command::Next
             | Command::Previous
@@ -929,6 +928,9 @@ async fn handle_text(
             };
             match action_result {
                 Ok(()) => {
+                    if !volume_action {
+                        state.set_standby(false);
+                    }
                     let feedback = if volume_action {
                         Feedback::state("volume")
                     } else {
@@ -1046,9 +1048,34 @@ async fn set_current_track_saved(state: &Arc<AppState>, saved: bool) -> Result<F
 }
 
 async fn execute_command(ws: &mut Ws, state: &Arc<AppState>, command: Command) -> Result<Feedback> {
+    if matches!(
+        &command,
+        Command::Resume
+            | Command::Next
+            | Command::Previous
+            | Command::PlayTrack { .. }
+            | Command::PlayAlbum { .. }
+            | Command::PlayPlaylist { .. }
+            | Command::PlayArtist { .. }
+            | Command::PlayLikedSongs
+    ) {
+        state.set_standby(false);
+    }
     match command {
         Command::SetTts { enabled } => set_tts(ws, state, enabled).await,
         Command::Pause => Ok(finish_controller(state.player.pause().await, state).await),
+        Command::Stop => match state.player.pause().await {
+            Ok(()) => {
+                state.set_standby(true);
+                Ok(Feedback {
+                    state: "stopped".to_owned(),
+                    text: Some("Stopped".to_owned()),
+                    code: None,
+                    retryable: None,
+                })
+            }
+            Err(err) => Ok(controller_feedback(&err)),
+        },
         Command::Resume => Ok(finish_controller(state.player.resume().await, state).await),
         Command::Next => match state.player.next().await {
             Ok(()) => Ok(Feedback {
@@ -1429,9 +1456,36 @@ fn media_state_json(state: &PlaybackState) -> Value {
     })
 }
 
+fn standby_media_state_json() -> Value {
+    json!({
+        "clock": local_clock_12h(),
+        "status": "idle",
+        "title": null,
+        "artist": null,
+        "album": null,
+        "duration_ms": null,
+        "position_ms": 0,
+        "volume": 0,
+        "is_playing": false,
+        "is_active": false,
+        "has_track": false,
+    })
+}
+
 async fn send_media_state(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
     if let Ok(playback) = state.player.state().await {
-        send_json(ws, "media_state", media_state_json(&playback)).await?;
+        let playing = matches!(
+            playback.status,
+            crate::player::PlaybackStatus::Playing | crate::player::PlaybackStatus::Buffering
+        );
+        if state.standby() && !playing {
+            send_json(ws, "media_state", standby_media_state_json()).await?;
+        } else {
+            if playing {
+                state.set_standby(false);
+            }
+            send_json(ws, "media_state", media_state_json(&playback)).await?;
+        }
     }
     Ok(())
 }
@@ -1674,7 +1728,10 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
         "device feedback sent"
     );
     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
-    if matches!(feedback.state.as_str(), "playing" | "paused" | "volume") {
+    if matches!(
+        feedback.state.as_str(),
+        "playing" | "paused" | "stopped" | "volume"
+    ) {
         send_media_state(ws, state).await?;
     }
     if feedback.state == "error" {

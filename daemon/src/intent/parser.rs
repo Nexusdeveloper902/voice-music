@@ -205,6 +205,9 @@ impl Parser {
             );
         }
 
+        if p.stop.is_match(text) {
+            return result(Command::Stop, 0.99);
+        }
         if p.pause.is_match(text) {
             return result(Command::Pause, 0.99);
         }
@@ -612,8 +615,20 @@ fn spanish_to_english(text: &str) -> String {
         ("pauso la cancion", "pause"),
         ("puedes pausar", "pause"),
         ("detener", "pause"),
-        ("quita la música", "pause"),
-        ("quita la musica", "pause"),
+        ("quita la música", "stop"),
+        ("quita la musica", "stop"),
+        ("para la música", "stop"),
+        ("para la musica", "stop"),
+        ("apaga la música", "stop"),
+        ("apaga la musica", "stop"),
+        ("detén la música", "stop"),
+        ("deten la musica", "stop"),
+        ("detener la música", "stop"),
+        ("detener la musica", "stop"),
+        ("corta la música", "stop"),
+        ("corta la musica", "stop"),
+        ("termina la música", "stop"),
+        ("termina la musica", "stop"),
         ("pausa la música", "pause"),
         ("pausa la musica", "pause"),
         ("pausa esa canción", "pause"),
@@ -621,8 +636,6 @@ fn spanish_to_english(text: &str) -> String {
         ("pausa esta canción", "pause"),
         ("pausa esta cancion", "pause"),
         ("detente", "pause"),
-        ("para la música", "pause"),
-        ("para la musica", "pause"),
         ("jugar", "resume"),
         ("juega", "resume"),
         ("reanuda", "resume"),
@@ -789,6 +802,7 @@ struct Patterns {
     queue_bare: Regex,
     queue_next: Regex,
     pause: Regex,
+    stop: Regex,
     resume: Regex,
     next: Regex,
     previous: Regex,
@@ -867,7 +881,10 @@ impl Patterns {
             queue_bare: r(r"^(?:(?i:queue up)|(?i:queue)) (.+)$"),
             queue_next: r(r"^(?i:play) (.+?) (?i:next)$"),
             pause: r(
-                r"^(?:(?i:pause)|(?i:stop))(?: (?:(?:(?i:the|this|that)) )?(?:(?i:music)|(?i:playback)|(?i:song)|(?i:track)|(?i:audio)|(?i:one)|(?i:it)))?$|^(?i:stop) (?i:playing)$",
+                r"^(?i:pause)(?: (?:(?:(?i:the|this|that)) )?(?:(?i:music)|(?i:playback)|(?i:song)|(?i:track)|(?i:audio)|(?i:one)|(?i:it)))?$",
+            ),
+            stop: r(
+                r"^(?:(?i:stop)(?: (?:(?:(?i:the|this|that)) )?(?:(?i:music)|(?i:playback)|(?i:song)|(?i:track)|(?i:audio)|(?i:one)|(?i:it)|(?i:playing)))?|(?:(?i:turn) (?:(?i:the) )?(?i:music) (?i:off))|(?:(?i:turn) (?:(?i:off) )?(?i:the) (?i:music))|(?:(?i:cut|kill|end) (?:(?i:the) )?(?i:music))|(?:(?i:shut) (?:(?i:the) )?(?i:music) (?i:off)))$",
             ),
             resume: r(
                 r"^(?:(?:(?i:resume)|(?i:continue)|(?i:unpause))(?: (?:(?i:the) )?(?:(?i:song)|(?i:music)|(?i:playback)|(?i:track)|(?i:it)))?|(?i:play)|(?:(?i:start) (?:(?i:playing)|(?:(?i:the) )?(?i:music)))|(?:(?i:play) (?:(?i:it)|(?i:that)) (?i:again))|(?i:replay)|(?:(?i:keep) (?:(?i:playing)|(?i:music)))|(?:(?i:carry) (?i:on))|(?:(?i:go) (?i:on)))$",
@@ -1175,14 +1192,30 @@ mod tests {
 
     #[test]
     fn parses_transport_synonyms() {
-        for input in [
-            "pause the music",
-            "pause that song",
-            "pause this track",
-            "stop that song",
-            "stop playing",
-        ] {
+        for input in ["pause the music", "pause that song", "pause this track"] {
             assert_eq!(command(input), Command::Pause, "input: {input}");
+        }
+        for input in [
+            "stop",
+            "stop the music",
+            "stop music",
+            "stop playback",
+            "stop playing",
+            "stop that song",
+            "stop this track",
+            "stop it",
+            "turn off the music",
+            "turn the music off",
+            "cut the music",
+            "kill the music",
+            "end the music",
+            "shut the music off",
+            "para la música",
+            "apaga la música",
+            "detén la música",
+            "termina la música",
+        ] {
+            assert_eq!(command(input), Command::Stop, "input: {input}");
         }
         for input in [
             "unpause",
@@ -1851,7 +1884,7 @@ mod tests {
     fn parses_transport() {
         assert_eq!(command("Skip this song"), Command::Next);
         assert_eq!(command("previous"), Command::Previous);
-        assert_eq!(command("stop"), Command::Pause);
+        assert_eq!(command("stop"), Command::Stop);
         assert_eq!(command("play"), Command::Resume);
     }
 
@@ -1883,7 +1916,7 @@ mod tests {
             Command::SetTts { enabled: true }
         );
         assert_eq!(command("stop talking"), Command::SetTts { enabled: false });
-        assert_eq!(command("stop"), Command::Pause);
+        assert_eq!(command("stop"), Command::Stop);
         assert_eq!(command("mute yourself"), Command::SetTts { enabled: false });
         assert_eq!(command("mute"), Command::Mute);
     }

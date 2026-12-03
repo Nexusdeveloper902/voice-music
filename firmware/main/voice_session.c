@@ -262,6 +262,11 @@ static void ui_set(const char *state, const char *body) {
     char body_ascii[128];
     ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
 
+    if (state != NULL && strcmp(state, "stopped") == 0) {
+        s_media_valid = false;
+        ui_render_default();
+        return;
+    }
     if (state != NULL &&
         (strcmp(state, "ready") == 0 || strcmp(state, "silent") == 0)) {
         ui_render_default();

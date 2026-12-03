@@ -40,6 +40,7 @@ pub enum Command {
         query: TrackQuery,
     },
     Pause,
+    Stop,
     Resume,
     Next,
     Previous,

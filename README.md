@@ -149,6 +149,7 @@ For repeatable startup, copy and adjust the units in
 | BOOT 2 taps | Next track |
 | BOOT 3 taps | Previous track |
 | Vol+ / Vol− | Volume up/down |
+| “Stop” / “Stop the music” / “Turn off the music” | Stop playback and return the OLED to standby |
 | Desktop media widget / media keys | Play/pause, next, previous, seek, volume, shuffle, and repeat through MPRIS (`voicemusic`) |
 | Hold Vol+ ~1.8 s | Toggle voice; stops/starts the TTS service and unloads/reloads the model. Rising chime = on, falling = off. |
 | “Turn off your voice” / “Apaga tu voz” | Same as hold Vol+ |

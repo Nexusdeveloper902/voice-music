@@ -25,6 +25,9 @@ pub struct AppState {
     pub catalog: Arc<SpotifyCatalog>,
     pub tts: Option<Arc<dyn TtsEngine>>,
     pub tts_enabled: AtomicBool,
+    /// True after "stop the music"; media snapshots stay on the standby screen
+    /// until playback starts again.
+    standby: AtomicBool,
     /// Volume before a follow-up window ducked the music (restored on end).
     pub followup_duck: tokio::sync::Mutex<Option<u8>>,
 }
@@ -114,6 +117,7 @@ impl AppState {
             catalog,
             tts,
             tts_enabled,
+            standby: AtomicBool::new(false),
             followup_duck: tokio::sync::Mutex::new(None),
         })
     }
@@ -124,6 +128,14 @@ impl AppState {
 
     pub fn set_tts_enabled(&self, enabled: bool) {
         self.tts_enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn standby(&self) -> bool {
+        self.standby.load(Ordering::Relaxed)
+    }
+
+    pub fn set_standby(&self, standby: bool) {
+        self.standby.store(standby, Ordering::Relaxed);
     }
 
     pub fn psk(&self) -> &[u8] {
