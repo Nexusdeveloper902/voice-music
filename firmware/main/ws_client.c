@@ -26,6 +26,7 @@ static volatile bool s_ready;
 static int64_t s_offline_since_us;
 static ws_feedback_cb_t s_feedback_cb;
 static ws_tts_done_cb_t s_tts_cb;
+static ws_media_cb_t s_media_cb;
 static bool s_tts_enabled = true;
 static char s_tts_id[24];
 
@@ -152,6 +153,39 @@ static void handle_challenge(const cJSON *root) {
     }
 }
 
+static void copy_json_string(const cJSON *root, const char *key, char *dst,
+                             size_t cap) {
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(root, key);
+    if (cJSON_IsString(item) && item->valuestring != NULL) {
+        snprintf(dst, cap, "%s", item->valuestring);
+    } else {
+        dst[0] = '\0';
+    }
+}
+
+static void handle_media_state(const cJSON *root) {
+    ws_media_state_t state = {0};
+    copy_json_string(root, "status", state.status, sizeof(state.status));
+    copy_json_string(root, "title", state.title, sizeof(state.title));
+    copy_json_string(root, "artist", state.artist, sizeof(state.artist));
+    copy_json_string(root, "album", state.album, sizeof(state.album));
+    const cJSON *duration = cJSON_GetObjectItemCaseSensitive(root, "duration_ms");
+    const cJSON *position = cJSON_GetObjectItemCaseSensitive(root, "position_ms");
+    const cJSON *volume = cJSON_GetObjectItemCaseSensitive(root, "volume");
+    const cJSON *playing = cJSON_GetObjectItemCaseSensitive(root, "is_playing");
+    state.duration_ms = cJSON_IsNumber(duration) ? (uint32_t)duration->valuedouble : 0;
+    state.position_ms = cJSON_IsNumber(position) ? (uint32_t)position->valuedouble : 0;
+    state.volume = cJSON_IsNumber(volume) ? (uint8_t)volume->valuedouble : 0;
+    state.is_playing = cJSON_IsTrue(playing);
+    state.has_track = state.title[0] != '\0';
+    ESP_LOGD(TAG, "media state=%s title=%s pos=%lu/%lu", state.status,
+             state.title, (unsigned long)state.position_ms,
+             (unsigned long)state.duration_ms);
+    if (s_media_cb != NULL) {
+        s_media_cb(&state);
+    }
+}
+
 static void handle_feedback(const cJSON *root) {
     const cJSON *state = cJSON_GetObjectItemCaseSensitive(root, "state");
     const cJSON *text = cJSON_GetObjectItemCaseSensitive(root, "text");
@@ -194,6 +228,8 @@ static void handle_text(const char *text, size_t len) {
         send_json(diag, "diag");
     } else if (strcmp(kind, "feedback") == 0) {
         handle_feedback(root);
+    } else if (strcmp(kind, "media_state") == 0) {
+        handle_media_state(root);
     } else if (strcmp(kind, "error") == 0) {
         const cJSON *code = cJSON_GetObjectItemCaseSensitive(root, "code");
         const cJSON *message = cJSON_GetObjectItemCaseSensitive(root, "message");
@@ -404,6 +440,10 @@ void ws_client_set_feedback_callback(ws_feedback_cb_t callback) {
 
 void ws_client_set_tts_callback(ws_tts_done_cb_t callback) {
     s_tts_cb = callback;
+}
+
+void ws_client_set_media_callback(ws_media_cb_t callback) {
+    s_media_cb = callback;
 }
 
 bool ws_client_tts_enabled(void) { return s_tts_enabled; }

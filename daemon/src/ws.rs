@@ -114,11 +114,25 @@ async fn run_session(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
         Duration::from_secs(5),
     );
     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut media_sync = interval_at(
+        Instant::now() + Duration::from_secs(2),
+        Duration::from_secs(2),
+    );
+    media_sync.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
         tokio::select! {
             _ = heartbeat.tick() => {
                 ws.send(Message::Ping(Bytes::new())).await?;
+            }
+            _ = media_sync.tick() => {
+                // Do not block the audio reader with a player query while the
+                // board is streaming an utterance.
+                if tracker.utterance_id.is_none() {
+                    if let Ok(playback) = state.player.state().await {
+                        send_json(ws, "media_state", media_state_json(&playback)).await?;
+                    }
+                }
             }
             incoming = ws.next() => {
                 match incoming {
@@ -1381,6 +1395,33 @@ fn playback_feedback(state: &PlaybackState) -> Feedback {
     }
 }
 
+fn media_state_json(state: &PlaybackState) -> Value {
+    let track = state.item.as_ref();
+    json!({
+        "status": state.status.as_str(),
+        "title": track.map(|track| track.name.clone()),
+        "artist": track.map(|track| track.artists.join(", ")),
+        "album": track.and_then(|track| track.album.clone()),
+        "duration_ms": track.and_then(|track| track.duration_ms),
+        "position_ms": state.position_ms,
+        "volume": state.volume,
+        "is_playing": matches!(
+            state.status,
+            crate::player::PlaybackStatus::Playing
+                | crate::player::PlaybackStatus::Buffering
+        ),
+        "is_active": state.is_active,
+        "has_track": track.is_some(),
+    })
+}
+
+async fn send_media_state(ws: &mut Ws, state: &Arc<AppState>) -> Result<()> {
+    if let Ok(playback) = state.player.state().await {
+        send_json(ws, "media_state", media_state_json(&playback)).await?;
+    }
+    Ok(())
+}
+
 fn controller_feedback(error: &ControllerError) -> Feedback {
     match error {
         ControllerError::NothingToResume => {
@@ -1619,6 +1660,9 @@ async fn send_feedback(ws: &mut Ws, state: &Arc<AppState>, feedback: &Feedback) 
         "device feedback sent"
     );
     send_json(ws, "feedback", serde_json::to_value(feedback)?).await?;
+    if matches!(feedback.state.as_str(), "playing" | "paused" | "volume") {
+        send_media_state(ws, state).await?;
+    }
     if feedback.state == "error" {
         info!(
             code = ?feedback.code,
@@ -1775,6 +1819,36 @@ mod tests {
         assert!(!looks_like_bare_artist(
             "Zoom Remasterizado 2007 Soda Stereo"
         ));
+    }
+
+    #[test]
+    fn media_state_carries_track_and_progress() {
+        let playback = PlaybackState {
+            status: crate::player::PlaybackStatus::Playing,
+            item: Some(crate::player::Track {
+                uri: "spotify:track:1".to_owned(),
+                name: "Crimen".to_owned(),
+                artists: vec!["Gustavo Cerati".to_owned()],
+                album: Some("Ahí vamos".to_owned()),
+                duration_ms: Some(213_000),
+            }),
+            context: None,
+            position_ms: 42_000,
+            volume: 56,
+            is_active: true,
+            shuffle: false,
+            repeat: "off".to_owned(),
+        };
+        let value = media_state_json(&playback);
+        assert_eq!(value["status"], "playing");
+        assert_eq!(value["title"], "Crimen");
+        assert_eq!(value["artist"], "Gustavo Cerati");
+        assert_eq!(value["album"], "Ahí vamos");
+        assert_eq!(value["duration_ms"], 213_000);
+        assert_eq!(value["position_ms"], 42_000);
+        assert_eq!(value["volume"], 56);
+        assert_eq!(value["is_playing"], true);
+        assert_eq!(value["has_track"], true);
     }
 
     #[test]

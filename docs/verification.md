@@ -78,6 +78,16 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   with its WebSocket open. TTS stayed disabled.
 - Report: [`fault-injection-2026-12-02.md`](fault-injection-2026-12-02.md).
 
+### OLED personality and media UI (2026-12-03)
+
+- Firmware builds and flashes; the board reconnects after the reset and remains
+  stable. The idle screen is now animated eyes, and the playback screen shows
+  title/artist/album, a live equalizer, elapsed/total time, and a progress bar.
+- The daemon sends a `media_state` snapshot after playback feedback and every two
+  seconds while a session is open; the device interpolates progress locally.
+- Verified at the protocol/firmware-build level and by a clean flash/reconnect.
+  Physical visual confirmation is left to the user; no voice test was required.
+
 ---
 
 ## 1. Desktop environment

@@ -41,7 +41,8 @@ The server rejects timestamps outside ±30 s and reuses of `(device_id, server_n
 | `tts.done` | device → PC | TTS playback finished/stopped: id, reason |
 | `config.set` | both | Persisted device config, e.g. `tts_enabled` |
 | `ack` | PC → device | Optional diagnostic ack |
-| `feedback` | PC → device | UI state, text, track metadata, error |
+| `feedback` | PC → device | UI state, text, error |
+| `media_state` | PC → device | Now-playing title/artist/album, position, duration, volume, playback state |
 | `ping` / `pong` | both | Liveness |
 | `session.end` | both | Session closed, reason |
 | `error` | PC → device | Code, message, retryable |
@@ -51,6 +52,29 @@ Unknown control fields are ignored; unknown message types are rejected with `err
 After `hello_ok`, the device sends `config.set {tts_enabled}` with its persisted preference; the daemon mirrors it. The device is the source of truth for its persisted state. For a voice command, the daemon sends `config.set {tts_enabled}` to the device; the device applies it, persists it, and echoes it back. The daemon does not claim the new state until the echo, or reports “not confirmed” on timeout. `tts.done.reason` is `completed`, `barge_in`, `disabled`, or `error`.
 
 `media` payload: `{action:"play_pause_or_last"|"next"|"previous", source:"boot"}`. The daemon answers with `feedback` after execution/confirmation. `play_pause_or_last` pauses if playing, resumes a paused current item, or plays the persisted last context when idle.
+
+`media_state` is sent after playback feedback and every two seconds while a
+device session is open. It is a UI snapshot, not a command:
+
+```json
+{
+  "type": "media_state",
+  "status": "playing",
+  "title": "Crimen",
+  "artist": "Gustavo Cerati",
+  "album": "Ahí vamos",
+  "duration_ms": 213000,
+  "position_ms": 42000,
+  "volume": 56,
+  "is_playing": true,
+  "is_active": true,
+  "has_track": true
+}
+```
+
+The device estimates progress between snapshots and redraws the media screen.
+`has_track:false` returns the idle eyes. Missing `album`/`duration_ms` fields are
+allowed.
 
 ## Binary audio frame
 

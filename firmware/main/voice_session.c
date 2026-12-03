@@ -65,6 +65,19 @@ static int s_tap_count;
 static int64_t s_tap_deadline;
 static int64_t s_error_clear_us;
 
+typedef enum {
+    UI_MODE_STATUS,
+    UI_MODE_IDLE,
+    UI_MODE_MEDIA,
+} ui_mode_t;
+
+static ui_mode_t s_ui_mode = UI_MODE_STATUS;
+static bool s_ui_transient = true;
+static int64_t s_ui_last_draw_us;
+static bool s_media_valid;
+static ws_media_state_t s_media;
+static int64_t s_media_rx_us;
+
 // The SSD1306 font is ASCII-only.  Fold UTF-8 accents (á, é, ñ, ü, …) to
 // their base letters instead of letting each byte render as '?'.
 static void ascii_fold(const char *src, char *dst, size_t cap) {
@@ -167,6 +180,62 @@ static void ascii_fold(const char *src, char *dst, size_t cap) {
     dst[used] = '\0';
 }
 
+static uint32_t media_position_ms(int64_t now) {
+    uint32_t position = s_media.position_ms;
+    if (s_media.is_playing && s_media_rx_us != 0 && now > s_media_rx_us) {
+        position += (uint32_t)((now - s_media_rx_us) / 1000);
+    }
+    if (s_media.duration_ms > 0 && position > s_media.duration_ms) {
+        position = s_media.duration_ms;
+    }
+    return position;
+}
+
+static void ui_draw_media(int64_t now) {
+    oled_media_t media = {
+        .duration_ms = s_media.duration_ms,
+        .position_ms = media_position_ms(now),
+        .volume = s_media.volume,
+        .playing = s_media.is_playing,
+    };
+    snprintf(media.title, sizeof(media.title), "%s", s_media.title);
+    snprintf(media.artist, sizeof(media.artist), "%s", s_media.artist);
+    snprintf(media.album, sizeof(media.album), "%s", s_media.album);
+    s_ui_mode = UI_MODE_MEDIA;
+    s_ui_last_draw_us = now;
+    oled_show_media(&media, (uint32_t)(now / 1000));
+}
+
+static void ui_draw_idle(int64_t now) {
+    s_ui_mode = UI_MODE_IDLE;
+    s_ui_last_draw_us = now;
+    oled_show_idle((uint32_t)(now / 1000));
+}
+
+static void ui_render_default(void) {
+    const int64_t now = esp_timer_get_time();
+    s_ui_transient = false;
+    if (s_media_valid && s_media.has_track) {
+        ui_draw_media(now);
+    } else {
+        ui_draw_idle(now);
+    }
+}
+
+static void media_state_cb(const ws_media_state_t *state) {
+    ws_media_state_t media = *state;
+    // Keep the OLED font path ASCII-only, just like the status screens.
+    ascii_fold(state->title, media.title, sizeof(media.title));
+    ascii_fold(state->artist, media.artist, sizeof(media.artist));
+    ascii_fold(state->album, media.album, sizeof(media.album));
+    s_media = media;
+    s_media_valid = state->has_track;
+    s_media_rx_us = esp_timer_get_time();
+    if (!s_ui_transient) {
+        ui_render_default();
+    }
+}
+
 static void ui_set(const char *state, const char *body) {
     char title[24];
     size_t n = 0;
@@ -188,6 +257,22 @@ static void ui_set(const char *state, const char *body) {
     }
     char body_ascii[128];
     ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
+
+    if (state != NULL &&
+        (strcmp(state, "ready") == 0 || strcmp(state, "silent") == 0)) {
+        ui_render_default();
+        return;
+    }
+    if (state != NULL && s_media_valid &&
+        (strcmp(state, "playing") == 0 || strcmp(state, "paused") == 0 ||
+         strcmp(state, "sent") == 0 || strcmp(state, "volume") == 0)) {
+        ui_render_default();
+        return;
+    }
+
+    s_ui_transient = true;
+    s_ui_mode = UI_MODE_STATUS;
+    s_ui_last_draw_us = esp_timer_get_time();
     oled_show_status(title, body_ascii);
 }
 
@@ -479,6 +564,16 @@ static void voice_task(void *arg) {
         const int64_t now = esp_timer_get_time();
         ws_client_supervise();
 
+        if (!s_ui_transient) {
+            if (s_ui_mode == UI_MODE_MEDIA &&
+                now - s_ui_last_draw_us >= 500000) {
+                ui_draw_media(now);
+            } else if (s_ui_mode == UI_MODE_IDLE &&
+                       now - s_ui_last_draw_us >= 120000) {
+                ui_draw_idle(now);
+            }
+        }
+
         // The speaker feeds the microphone: never listen to our own reply.
         if (audio_tts_active()) {
             wakeword_set_enabled(false);
@@ -635,6 +730,7 @@ esp_err_t voice_session_start(void) {
     audio_set_vad_callback(vad_cb);
     ws_client_set_feedback_callback(feedback_cb);
     ws_client_set_tts_callback(voice_session_notify_tts_done);
+    ws_client_set_media_callback(media_state_cb);
     if (!ws_client_ready()) {
         ui_set("connecting", "Network");
     }
