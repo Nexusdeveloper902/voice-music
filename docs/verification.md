@@ -81,8 +81,10 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
 ### OLED personality and media UI (2026-12-03)
 
 - Firmware builds and flashes; the board reconnects after the reset and remains
-  stable. The idle screen is now animated eyes, and the playback screen shows
-  title/artist/album, a live equalizer, elapsed/total time, and a progress bar.
+  stable. The idle screen uses two simple animated capsule eyes. The playback
+  screen is intentionally minimal: title, artist, and progress. Titles longer
+  than the 21-character window scroll left through the full text with a short
+  hold and gap before looping.
 - The daemon sends a `media_state` snapshot after playback feedback and every two
   seconds while a session is open; the device interpolates progress locally.
 - Verified at the protocol/firmware-build level and by a clean flash/reconnect.

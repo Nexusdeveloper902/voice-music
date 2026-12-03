@@ -171,16 +171,6 @@ static void draw_text_n(int x, int y, const char *text, int count) {
     }
 }
 
-static void draw_text_centered(const char *text, int y) {
-    const int len = (int)strlen(text);
-    draw_text_n((128 - len * 6) / 2, y, text, len);
-}
-
-static void draw_text_right(const char *text, int y) {
-    const int len = (int)strlen(text);
-    draw_text_n(128 - len * 6, y, text, len);
-}
-
 static void fill_rect(int x, int y, int w, int h, bool on) {
     for (int yy = y; yy < y + h; yy++) {
         for (int xx = x; xx < x + w; xx++) {
@@ -232,44 +222,37 @@ static void fill_ellipse(int cx, int cy, int rx, int ry, bool on) {
     }
 }
 
-static void draw_play_pause(int x, int y, bool playing) {
-    if (playing) {
-        fill_rect(x, y, 3, 9, true);
-        fill_rect(x + 6, y, 3, 9, true);
-    } else {
-        for (int row = 0; row < 9; row++) {
-            int width = row < 5 ? row : 8 - row;
-            fill_rect(x + 2, y + row, width + 1, 1, true);
-        }
-    }
-}
-
-static void draw_equalizer(uint32_t tick_ms, bool playing) {
-    static const uint8_t levels[16] = {
-        2, 5, 9, 4, 7, 11, 3, 6, 10, 4, 8, 5, 12, 3, 7, 9,
-    };
-    for (int i = 0; i < 16; i++) {
-        const int h = playing ? 3 + levels[(i + tick_ms / 90) % 16] : 2;
-        fill_rect(i * 8, 42 - h, 6, h, true);
-    }
-}
-
-static void draw_eye(int cx, int cy, int look, bool blink) {
-    if (blink) {
-        fill_rect(cx - 14, cy - 1, 28, 3, true);
+static void draw_scrolling_text(const char *text, int y, uint32_t tick_ms) {
+    const int len = (int)strlen(text);
+    const int width = len * 6;
+    if (width <= 126) {
+        draw_text_n(0, y, text, 21);
         return;
     }
-    fill_ellipse(cx, cy, 15, 12, true);
-    fill_ellipse(cx + look, cy, 4, 4, false);
-    // A tiny catchlight makes the eyes read as eyes rather than holes.
-    set_pixel(cx + look - 2, cy - 2, true);
-    draw_line(cx - 13, cy - 17, cx + 13, cy - 18, true);
+
+    // Hold the beginning, scroll left until the end has been visible, then
+    // leave a small gap before looping.
+    const uint32_t hold_ms = 1200;
+    const uint32_t speed_ms_per_px = 40;
+    const uint32_t gap_ms = 800;
+    const uint32_t scroll_ms = (uint32_t)width * speed_ms_per_px;
+    const uint32_t cycle_ms = hold_ms + scroll_ms + gap_ms;
+    const uint32_t phase = tick_ms % cycle_ms;
+    int x = 0;
+    if (phase >= hold_ms) {
+        x = -(int)((phase - hold_ms) / speed_ms_per_px);
+    }
+    draw_text_n(x, y, text, len);
 }
 
-static void format_time(uint32_t ms, char out[12]) {
-    const uint32_t seconds = ms / 1000;
-    snprintf(out, 12, "%lu:%02lu", (unsigned long)(seconds / 60),
-             (unsigned long)(seconds % 60));
+static void draw_buddy_eye(int cx, int cy, bool blink) {
+    if (blink) {
+        fill_ellipse(cx, cy, 13, 3, true);
+        return;
+    }
+    // A simple vertical capsule, not a human eye: no sclera, pupil, brow, or
+    // mouth. This is the "desk buddy" look.
+    fill_ellipse(cx, cy, 13, 17, true);
 }
 
 void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
@@ -279,15 +262,9 @@ void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
     clear_unlocked();
     const char *title = media->title[0] != '\0' ? media->title : "No track";
     const char *artist = media->artist[0] != '\0' ? media->artist : " ";
-    draw_text_n(0, 0, title, 19);
-    draw_play_pause(118, 1, media->playing);
-    draw_text_n(0, 9, artist, 21);
-    if (media->album[0] != '\0') {
-        draw_text_n(0, 18, media->album, 21);
-    }
-    draw_equalizer(tick_ms, media->playing);
-
-    draw_rect(0, 45, 128, 5, true);
+    draw_scrolling_text(title, 14, tick_ms);
+    draw_text_n(0, 28, artist, 21);
+    draw_rect(0, 46, 128, 4, true);
     if (media->duration_ms > 0) {
         uint32_t filled = (uint32_t)((uint64_t)media->position_ms * 126 /
                                      media->duration_ms);
@@ -295,16 +272,9 @@ void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
             filled = 126;
         }
         if (filled > 0) {
-            fill_rect(1, 46, (int)filled, 3, true);
+            fill_rect(1, 47, (int)filled, 2, true);
         }
     }
-
-    char elapsed[12];
-    char total[12];
-    format_time(media->position_ms, elapsed);
-    format_time(media->duration_ms, total);
-    draw_text_n(0, 53, elapsed, 6);
-    draw_text_right(total, 53);
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }
@@ -314,13 +284,9 @@ void oled_show_idle(uint32_t tick_ms) {
         return;
     }
     clear_unlocked();
-    const bool blink = (tick_ms % 5200) < 150;
-    const int look = (((tick_ms / 1700) % 3) - 1) * 4;
-    draw_eye(39, 27, look, blink);
-    draw_eye(89, 27, look, blink);
-    draw_line(55, 48, 64, 51, true);
-    draw_line(64, 51, 73, 48, true);
-    draw_text_centered("READY", 56);
+    const bool blink = (tick_ms % 5200) < 160;
+    draw_buddy_eye(43, 32, blink);
+    draw_buddy_eye(85, 32, blink);
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }

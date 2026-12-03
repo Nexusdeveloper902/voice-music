@@ -566,7 +566,7 @@ static void voice_task(void *arg) {
 
         if (!s_ui_transient) {
             if (s_ui_mode == UI_MODE_MEDIA &&
-                now - s_ui_last_draw_us >= 500000) {
+                now - s_ui_last_draw_us >= 100000) {
                 ui_draw_media(now);
             } else if (s_ui_mode == UI_MODE_IDLE &&
                        now - s_ui_last_draw_us >= 120000) {
