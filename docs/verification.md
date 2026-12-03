@@ -84,8 +84,9 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   stable. All old title/body debug screens are gone:
   - idle: soft-cornered square eyes that look around and blink, with a tiny
     12-hour local clock at the top
-  - playback: title, artist, and progress; long titles scroll continuously
-    with a short fixed gap, then loop seamlessly
+  - playback: title, artist, progress, and a small play/pause marker beside the
+    bar; long titles and artists scroll continuously with a short fixed gap,
+    then loop seamlessly
   - listening: mic-driven dBFS meter with a single `Listening` label; the
     bars rise with speech and decay when silent
   - thinking: animated dots with a single `Thinking` label
@@ -94,6 +95,9 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
   - connecting/offline/error: dedicated animated-dots, broken-link, and
     exclamation screens with wrapped messages
   - boot: square eyes plus `VOICE MUSIC`
+- Voice on/off screens auto-return after 2.5 s, and short informational
+  acknowledgements after 1.5 s, so a missing follow-up message cannot strand the
+  display.
 - The daemon sends an initial `media_state` immediately after authentication so
   the standby clock is populated before the first two-second poll, then sends
   snapshots after playback feedback and every two seconds. The device

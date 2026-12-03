@@ -79,6 +79,7 @@ typedef enum {
 static ui_mode_t s_ui_mode = UI_MODE_NOTICE;
 static bool s_ui_transient = true;
 static int64_t s_ui_last_draw_us;
+static int64_t s_ui_clear_us;
 static char s_ui_text[128];
 static oled_notice_t s_ui_notice_kind = OLED_NOTICE_INFO;
 static bool s_ui_voice_enabled;
@@ -261,6 +262,7 @@ static void ui_draw_connecting(int64_t now) {
 static void ui_render_default(void) {
     const int64_t now = esp_timer_get_time();
     s_ui_transient = false;
+    s_ui_clear_us = 0;
     if (s_media_valid && s_media.has_track) {
         ui_draw_media(now);
     } else {
@@ -295,6 +297,7 @@ static void ui_set(const char *state, const char *body) {
     char body_ascii[128];
     ascii_fold(body != NULL ? body : "", body_ascii, sizeof(body_ascii));
     const int64_t now = esp_timer_get_time();
+    s_ui_clear_us = 0;
 
     if (state != NULL && strcmp(state, "stopped") == 0) {
         s_media_valid = false;
@@ -327,6 +330,7 @@ static void ui_set(const char *state, const char *body) {
     } else if (state != NULL && strcmp(state, "voice") == 0) {
         s_ui_transient = true;
         s_ui_voice_enabled = strstr(body_ascii, "off") == NULL;
+        s_ui_clear_us = now + 2500000;
         ui_draw_voice();
     } else if (state != NULL && strcmp(state, "connecting") == 0) {
         s_ui_transient = true;
@@ -350,6 +354,7 @@ static void ui_set(const char *state, const char *body) {
         s_ui_notice_kind = OLED_NOTICE_INFO;
         snprintf(s_ui_text, sizeof(s_ui_text), "%s",
                  body_ascii[0] != '\0' ? body_ascii : "Ready");
+        s_ui_clear_us = now + 1500000;
         ui_draw_notice(now);
     }
 }
@@ -641,6 +646,11 @@ static void voice_task(void *arg) {
     while (true) {
         const int64_t now = esp_timer_get_time();
         ws_client_supervise();
+
+        if (s_ui_clear_us != 0 && now >= s_ui_clear_us) {
+            s_ui_clear_us = 0;
+            ui_render_default();
+        }
 
         if (s_ui_mode == UI_MODE_LISTENING &&
             now - s_ui_last_draw_us >= 100000) {

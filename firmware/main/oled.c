@@ -277,6 +277,20 @@ static void draw_scrolling_text(const char *text, int y, uint32_t tick_ms) {
     draw_text_n(period - offset, y, text, len);
 }
 
+static void draw_play_pause_icon(int x, int y, bool playing) {
+    if (playing) {
+        // Two bars: the track is currently playing.
+        fill_rect(x, y, 3, 9, true);
+        fill_rect(x + 6, y, 3, 9, true);
+    } else {
+        // Triangle: the track is paused.
+        for (int row = 0; row < 9; row++) {
+            const int width = row < 5 ? row : 8 - row;
+            fill_rect(x + 2, y + row, width + 1, 1, true);
+        }
+    }
+}
+
 static void draw_buddy_eye(int cx, int cy, bool blink) {
     if (blink) {
         fill_rect(cx - 14, cy - 2, 28, 4, true);
@@ -414,16 +428,17 @@ void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
     const char *title = media->title[0] != '\0' ? media->title : "No track";
     const char *artist = media->artist[0] != '\0' ? media->artist : " ";
     draw_scrolling_text(title, 14, tick_ms);
-    draw_text_n(0, 28, artist, 21);
-    draw_rect(0, 46, 128, 4, true);
+    draw_scrolling_text(artist, 28, tick_ms + 350);
+    draw_play_pause_icon(2, 42, media->playing);
+    draw_rect(14, 46, 114, 4, true);
     if (media->duration_ms > 0) {
-        uint32_t filled = (uint32_t)((uint64_t)media->position_ms * 126 /
+        uint32_t filled = (uint32_t)((uint64_t)media->position_ms * 112 /
                                      media->duration_ms);
-        if (filled > 126) {
-            filled = 126;
+        if (filled > 112) {
+            filled = 112;
         }
         if (filled > 0) {
-            fill_rect(1, 47, (int)filled, 2, true);
+            fill_rect(15, 47, (int)filled, 2, true);
         }
     }
     flush_unlocked();
