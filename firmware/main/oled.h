@@ -21,4 +21,4 @@ void oled_clear(void);
 void oled_flush(void);
 void oled_show_status(const char *title, const char *body);
 void oled_show_media(const oled_media_t *media, uint32_t tick_ms);
-void oled_show_idle(uint32_t tick_ms);
+void oled_show_idle(const char *clock, uint32_t tick_ms);

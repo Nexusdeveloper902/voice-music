@@ -209,16 +209,29 @@ static void draw_rect(int x, int y, int w, int h, bool on) {
     draw_line(x + w - 1, y, x + w - 1, y + h - 1, on);
 }
 
-static void fill_ellipse(int cx, int cy, int rx, int ry, bool on) {
-    const int rx2 = rx * rx;
-    const int ry2 = ry * ry;
-    const int limit = rx2 * ry2;
-    for (int y = -ry; y <= ry; y++) {
-        for (int x = -rx; x <= rx; x++) {
-            if (x * x * ry2 + y * y * rx2 <= limit) {
-                set_pixel(cx + x, cy + y, on);
+static void draw_char_scaled(int x, int y, unsigned char c, int scale) {
+    if (c < 0x20 || c > 0x7e) {
+        c = '?';
+    }
+    const unsigned char *glyph = &font5x7[(unsigned)c * 5];
+    for (int col = 0; col < 5; col++) {
+        for (int row = 0; row < 8; row++) {
+            if (glyph[col] & (1u << row)) {
+                fill_rect(x + col * scale, y + row * scale, scale, scale, true);
             }
         }
+    }
+}
+
+static void draw_text_scaled_centered(const char *text, int y, int scale) {
+    const int len = (int)strlen(text);
+    if (len == 0) {
+        return;
+    }
+    const int width = len * 6 * scale - scale;
+    const int x = (128 - width) / 2;
+    for (int i = 0; i < len; i++) {
+        draw_char_scaled(x + i * 6 * scale, y, (unsigned char)text[i], scale);
     }
 }
 
@@ -247,12 +260,19 @@ static void draw_scrolling_text(const char *text, int y, uint32_t tick_ms) {
 
 static void draw_buddy_eye(int cx, int cy, bool blink) {
     if (blink) {
-        fill_ellipse(cx, cy, 13, 3, true);
+        fill_rect(cx - 14, cy - 2, 28, 4, true);
         return;
     }
-    // A simple vertical capsule, not a human eye: no sclera, pupil, brow, or
-    // mouth. This is the "desk buddy" look.
-    fill_ellipse(cx, cy, 13, 17, true);
+    // A soft-cornered square LED eye. No sclera, pupil, brow, or mouth.
+    fill_rect(cx - 14, cy - 11, 28, 22, true);
+    for (int i = 0; i < 2; i++) {
+        for (int j = 0; j < 2; j++) {
+            set_pixel(cx - 14 + i, cy - 11 + j, false);
+            set_pixel(cx + 13 - i, cy - 11 + j, false);
+            set_pixel(cx - 14 + i, cy + 10 - j, false);
+            set_pixel(cx + 13 - i, cy + 10 - j, false);
+        }
+    }
 }
 
 void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
@@ -279,14 +299,34 @@ void oled_show_media(const oled_media_t *media, uint32_t tick_ms) {
     xSemaphoreGive(s_lock);
 }
 
-void oled_show_idle(uint32_t tick_ms) {
+void oled_show_idle(const char *clock, uint32_t tick_ms) {
     if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
         return;
     }
     clear_unlocked();
+
+    char time_part[9] = "--:--";
+    char suffix[4] = "";
+    if (clock != NULL && clock[0] != '\0') {
+        const char *space = strchr(clock, ' ');
+        const size_t time_len =
+            space != NULL ? (size_t)(space - clock) : strlen(clock);
+        if (time_len > 0 && time_len < sizeof(time_part)) {
+            memcpy(time_part, clock, time_len);
+            time_part[time_len] = '\0';
+        }
+        if (space != NULL && space[1] != '\0') {
+            snprintf(suffix, sizeof(suffix), "%s", space + 1);
+        }
+    }
+
     const bool blink = (tick_ms % 5200) < 160;
-    draw_buddy_eye(43, 32, blink);
-    draw_buddy_eye(85, 32, blink);
+    draw_buddy_eye(43, 15, blink);
+    draw_buddy_eye(85, 15, blink);
+    draw_text_scaled_centered(time_part, 31, 3);
+    if (suffix[0] != '\0') {
+        draw_text_scaled_centered(suffix, 55, 1);
+    }
     flush_unlocked();
     xSemaphoreGive(s_lock);
 }

@@ -77,6 +77,7 @@ static int64_t s_ui_last_draw_us;
 static bool s_media_valid;
 static ws_media_state_t s_media;
 static int64_t s_media_rx_us;
+static char s_clock[12] = "--:--";
 
 // The SSD1306 font is ASCII-only.  Fold UTF-8 accents (á, é, ñ, ü, …) to
 // their base letters instead of letting each byte render as '?'.
@@ -209,7 +210,7 @@ static void ui_draw_media(int64_t now) {
 static void ui_draw_idle(int64_t now) {
     s_ui_mode = UI_MODE_IDLE;
     s_ui_last_draw_us = now;
-    oled_show_idle((uint32_t)(now / 1000));
+    oled_show_idle(s_clock, (uint32_t)(now / 1000));
 }
 
 static void ui_render_default(void) {
@@ -228,6 +229,9 @@ static void media_state_cb(const ws_media_state_t *state) {
     ascii_fold(state->title, media.title, sizeof(media.title));
     ascii_fold(state->artist, media.artist, sizeof(media.artist));
     ascii_fold(state->album, media.album, sizeof(media.album));
+    if (state->clock[0] != '\0') {
+        snprintf(s_clock, sizeof(s_clock), "%s", state->clock);
+    }
     s_media = media;
     s_media_valid = state->has_track;
     s_media_rx_us = esp_timer_get_time();

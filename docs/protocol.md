@@ -59,6 +59,7 @@ device session is open. It is a UI snapshot, not a command:
 ```json
 {
   "type": "media_state",
+  "clock": "9:41 PM",
   "status": "playing",
   "title": "Crimen",
   "artist": "Gustavo Cerati",
@@ -72,9 +73,10 @@ device session is open. It is a UI snapshot, not a command:
 }
 ```
 
-The device estimates progress between snapshots and redraws the media screen.
-`has_track:false` returns the idle eyes. Missing `album`/`duration_ms` fields are
-allowed.
+`clock` is the daemon's local 12-hour time with AM/PM; the device uses it for the
+standby clock and does not need a timezone database. The device estimates
+progress between snapshots and redraws the media screen. `has_track:false`
+returns the idle eyes. Missing `album`/`duration_ms` fields are allowed.
 
 ## Binary audio frame
 

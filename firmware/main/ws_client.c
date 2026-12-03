@@ -165,6 +165,7 @@ static void copy_json_string(const cJSON *root, const char *key, char *dst,
 
 static void handle_media_state(const cJSON *root) {
     ws_media_state_t state = {0};
+    copy_json_string(root, "clock", state.clock, sizeof(state.clock));
     copy_json_string(root, "status", state.status, sizeof(state.status));
     copy_json_string(root, "title", state.title, sizeof(state.title));
     copy_json_string(root, "artist", state.artist, sizeof(state.artist));

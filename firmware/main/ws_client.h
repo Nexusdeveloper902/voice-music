@@ -10,6 +10,7 @@ typedef void (*ws_feedback_cb_t)(const char *state, const char *text);
 typedef void (*ws_tts_done_cb_t)(void);
 
 typedef struct {
+    char clock[12];
     char status[16];
     char title[64];
     char artist[64];

@@ -1395,9 +1395,23 @@ fn playback_feedback(state: &PlaybackState) -> Feedback {
     }
 }
 
+fn local_clock_12h() -> String {
+    let timestamp = now_unix() as libc::time_t;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    let converted = unsafe { libc::localtime_r(&timestamp, &mut local) };
+    if converted.is_null() {
+        return String::new();
+    }
+    let hour = local.tm_hour % 12;
+    let hour = if hour == 0 { 12 } else { hour };
+    let suffix = if local.tm_hour < 12 { "AM" } else { "PM" };
+    format!("{hour}:{:02} {suffix}", local.tm_min)
+}
+
 fn media_state_json(state: &PlaybackState) -> Value {
     let track = state.item.as_ref();
     json!({
+        "clock": local_clock_12h(),
         "status": state.status.as_str(),
         "title": track.map(|track| track.name.clone()),
         "artist": track.map(|track| track.artists.join(", ")),
