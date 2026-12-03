@@ -29,8 +29,9 @@ No cloud speech services. Audio stays on the LAN.
   and start the Liked Songs context by voice.
 - **OLED + physical controls** — square standby eyes that look around and blink,
   a tiny 12-hour clock at the top, a minimal now-playing screen with
-  title/artist/progress, a listening waveform, thinking dots, WiFi connecting
-  animation, and dedicated prompt, voice, offline, and error screens. Long
+  title/artist/progress, a mic-driven listening meter, thinking dots, WiFi
+  connecting animation, and dedicated prompt, voice, offline, and error
+  screens. Long
   titles scroll through their full text. Push-to-talk, media taps, volume
   buttons, and a long-press TTS toggle with rising/falling confirmation chimes.
 - **Authenticated device link** — preshared-key HMAC handshake, replay

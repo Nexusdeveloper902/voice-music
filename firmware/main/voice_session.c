@@ -224,7 +224,7 @@ static void ui_draw_idle(int64_t now) {
 static void ui_draw_listening(int64_t now) {
     s_ui_mode = UI_MODE_LISTENING;
     s_ui_last_draw_us = now;
-    oled_show_listening((uint32_t)(now / 1000));
+    oled_show_listening(audio_mic_level());
 }
 
 static void ui_draw_thinking(int64_t now) {

@@ -37,6 +37,7 @@ void audio_set_streaming(bool enabled);
 bool audio_is_streaming(void);
 uint32_t audio_preroll_ms(void);
 bool audio_vad_speech(void);
+uint8_t audio_mic_level(void);
 bool audio_preroll_has_speech(int min_frames);
 
 #ifdef __cplusplus

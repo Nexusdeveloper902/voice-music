@@ -86,7 +86,8 @@ Known follow-up: the 24 h soak and fault-injection suite are Phase 3, not part o
     12-hour local clock at the top
   - playback: title, artist, and progress; long titles scroll continuously
     with a short fixed gap, then loop seamlessly
-  - listening: animated waveform with a single `Listening` label
+  - listening: mic-driven dBFS meter with a single `Listening` label; the
+    bars rise with speech and decay when silent
   - thinking: animated dots with a single `Thinking` label
   - confirm/clarify: question mark plus wrapped prompt; no status header
   - voice: speaker icon plus `Voice on/off`

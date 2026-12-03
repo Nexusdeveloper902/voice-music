@@ -303,13 +303,13 @@ static void draw_dots(uint32_t tick_ms) {
     }
 }
 
-static void draw_waveform(uint32_t tick_ms) {
-    static const uint8_t levels[16] = {
-        4, 9, 14, 7, 17, 11, 5, 13, 8, 18, 10, 6, 15, 9, 12, 7,
+static void draw_waveform(uint8_t level) {
+    // Center-weighted shape; the whole envelope follows the mic level.
+    static const uint8_t shape[16] = {
+        3, 5, 8, 11, 14, 17, 20, 22, 22, 20, 17, 14, 11, 8, 5, 3,
     };
     for (int i = 0; i < 16; i++) {
-        const int h = levels[(i + tick_ms / 90) % 16];
-        // 16 bars × 8 px = 1 px left/right margin around a 128 px screen.
+        const int h = 2 + (int)level * shape[i] / 100;
         fill_rect(1 + i * 8, 30 - h, 6, h, true);
     }
 }
@@ -373,12 +373,12 @@ void oled_show_prompt(const char *text) {
     xSemaphoreGive(s_lock);
 }
 
-void oled_show_listening(uint32_t tick_ms) {
+void oled_show_listening(uint8_t level) {
     if (s_lock == NULL || xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) {
         return;
     }
     clear_unlocked();
-    draw_waveform(tick_ms);
+    draw_waveform(level);
     draw_text_centered("Listening", 43);
     flush_unlocked();
     xSemaphoreGive(s_lock);

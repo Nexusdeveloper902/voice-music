@@ -38,6 +38,8 @@ static volatile bool s_preroll_pending;
 static volatile bool s_vad_speech;
 static int s_vad_speech_frames;
 static int s_vad_silence_frames;
+static volatile uint8_t s_mic_level;
+static int s_mic_level_filtered;
 
 // The stock board codec uses 32-bit I2S slots even though the application
 // samples are s16. The microphone data is left-aligned; shift it down before
@@ -487,6 +489,21 @@ static void mic_task(void *arg) {
         const int frame_rms =
             samples > 0 ? (int)sqrt((double)frame_sq / samples) : 0;
 
+        // Map RMS to a smoothed 0..100 level for the listening meter. Speech
+        // typically lands around -35..-20 dBFS; the useful range is -60..0.
+        const double dbfs =
+            frame_rms > 0 ? 20.0 * log10((double)frame_rms / 32768.0) : -96.0;
+        int target = (int)((dbfs + 60.0) * 100.0 / 60.0);
+        if (target < 0) {
+            target = 0;
+        } else if (target > 100) {
+            target = 100;
+        }
+        const int response = target > s_mic_level_filtered ? 65 : 12;
+        s_mic_level_filtered +=
+            (target - s_mic_level_filtered) * response / 100;
+        s_mic_level = (uint8_t)s_mic_level_filtered;
+
         // Keep a rolling half-second of audio. A PTT press or a wake-word
         // detection can then prepend the audio that preceded the trigger.
         {
@@ -595,6 +612,8 @@ uint32_t audio_preroll_ms(void) {
 }
 
 bool audio_vad_speech(void) { return s_vad_speech; }
+
+uint8_t audio_mic_level(void) { return s_mic_level; }
 
 /// True when the last pre-roll second contains sustained speech. Used to
 /// reject a wake-word hit caused by a short click/breath in the silence just
